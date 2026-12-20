@@ -326,7 +326,7 @@ def collect_titan(st):
     return calls
 
 
-PRO_MATCHES = int(os.environ.get("PRO_MATCHES", "60"))   # про-матчей текущего патча с драфтом за запуск
+PRO_MATCHES = int(os.environ.get("PRO_MATCHES", "120"))   # про-матчей текущего патча с драфтом за запуск
 PRO_TIERS = {"premium", "professional"}                    # какие лиги собираем (premium = Tier 1)
 # Tier 1 по названию турнира: метки уровня у OpenDota ненадёжны (DreamLeague S30 там «professional»).
 T1_RE = re.compile(r"^\s*(dreamleague season|blast slam|esl one|pgl wallachia|the international|riyadh masters|"
@@ -336,6 +336,32 @@ T1_EXCL = re.compile(r"division 2|qualifier|closed|open quali|академ|acade
 
 def is_t1(name, tier=""):
     return bool(name and T1_RE.search(name) and not T1_EXCL.search(name)) or tier == "premium"
+
+
+T1_KEEP = 8                                                # сколько прошедших Tier 1 турниров хранить для выбора на сайте
+
+
+def team_positions(players, radiant):
+    """Позиция 1–5 каждого героя команды: ядра — 3 игрока с наибольшим GPM (линия решает 1/2/3),
+    саппорты — 2 с наименьшим (с керри на линии — 5, на оффлейне — 4)."""
+    ps = [p for p in players if (p.get("player_slot", 0) < 128) == radiant and p.get("hero_id")]
+    if len(ps) != 5: return {}
+    ps.sort(key=lambda p: -(p.get("gold_per_min") or 0))
+    cores, sups = ps[:3], ps[3:]
+    out = {}
+    free = [1, 2, 3]
+    for p in cores:
+        lr = p.get("lane_role")
+        if lr in (1, 2, 3) and lr in free:
+            out[p["hero_id"]] = lr; free.remove(lr)
+    for p in cores:
+        if p["hero_id"] not in out: out[p["hero_id"]] = free.pop(0)
+    lr = [p.get("lane_role") for p in sups]
+    if lr[0] == 1 and lr[1] != 1 or lr[1] == 3 and lr[0] != 3:
+        out[sups[0]["hero_id"]], out[sups[1]["hero_id"]] = 5, 4
+    else:                                  # по умолчанию: у кого больше золота — 4-я
+        out[sups[0]["hero_id"]], out[sups[1]["hero_id"]] = 4, 5
+    return out
 
 
 PRO_DAYS = 45                                              # окно: последние Tier 1 турниры (как «last 30 days» у d2pt)
@@ -379,10 +405,20 @@ def collect_pro(st, static, maps):
     pr = st.get("pro")
     if not pr or pr.get("ver") != 2:
         pr = st["pro"] = {"ver": 2, "list": {}, "m": {}, "back": 0, "done_back": False, "tiers": {}, "tiers_at": 0}
-    # окно сдвинулось — выкидываем старое
+    # окно сдвинулось — выкидываем старое; Tier 1 турниры храним (последние T1_KEEP), чтобы их можно было выбрать
+    def meta(d, v):
+        return (v[0], v[1], v[2]) if d == "list" else (v[2], v[3], v[4])
+    last = {}
     for d in ("list", "m"):
-        for k in [k for k, v in pr[d].items() if isinstance(v, list) and v and (v[-1] or 0) < start]:
-            del pr[d][k]
+        for v in pr[d].values():
+            nm, tr, ts = meta(d, v)
+            if is_t1(nm, tr): last[nm] = max(last.get(nm, 0), ts or 0)
+    keep_t1 = set(sorted(last, key=lambda n: -last[n])[:T1_KEEP])
+    for d in ("list", "m"):
+        for k in list(pr[d]):
+            nm, tr, ts = meta(d, pr[d][k])
+            if (ts or 0) < start and not (is_t1(nm, tr) and nm in keep_t1):
+                del pr[d][k]
     calls = 0
     if now - pr.get("tiers_at", 0) > 86400 or not pr["tiers"]:
         try:
@@ -424,7 +460,8 @@ def collect_pro(st, static, maps):
     sk = st.setdefault("sk", {"seen": [], "q": [], "h": {}})
     seen = set(sk["seen"])
     # сначала Tier 1, внутри — свежие
-    todo = sorted((int(m) for m in pr["list"] if m not in pr["m"]),
+    need = [m for m in pr["list"] if m not in pr["m"] or (pr["m"][m][0] and len(pr["m"][m]) < 6)]
+    todo = sorted((int(m) for m in need),
                   key=lambda m: (not is_t1(*pr["list"][str(m)][:2]), -m))[:PRO_MATCHES]
     builds = 0
     for mid in todo:
@@ -435,7 +472,8 @@ def collect_pro(st, static, maps):
         pb = m.get("picks_bans") or []
         rw = m.get("radiant_win")
         if rw is None:
-            pr["m"][str(mid)] = [None, None, "", "", (pr["list"].get(str(mid)) or [0, 0, 0])[2]]; time.sleep(1.1); continue
+            lg = pr["list"].get(str(mid)) or ["", "", 0]
+            pr["m"][str(mid)] = [None, None, lg[0], lg[1], lg[2]]; time.sleep(1.1); continue
         picks, bans = [], []
         if pb:
             for x in pb:
@@ -445,7 +483,9 @@ def collect_pro(st, static, maps):
             for p in m.get("players") or []:
                 picks.append([p["hero_id"], 1 if (p["player_slot"] < 128) == bool(rw) else 0])
         lg = pr["list"].get(str(mid)) or ["", "", 0]
-        pr["m"][str(mid)] = [picks, bans, lg[0], lg[1], lg[2]]
+        pls = m.get("players") or []
+        pos = {**team_positions(pls, True), **team_positions(pls, False)}
+        pr["m"][str(mid)] = [picks, bans, lg[0], lg[1], lg[2], {str(k): v for k, v in pos.items()}]
         if mid not in seen:
             builds += add_skill_build(sk, m, ids, allowed); seen.add(mid)
         time.sleep(1.1)
@@ -457,22 +497,43 @@ def collect_pro(st, static, maps):
     return calls
 
 
-def pro_out(st, t1=False):
-    """n матчей, {hero: [пики, победы, баны]}, турниры {название: матчей}. t1=True — только Tier 1."""
+def pro_out(st, t1=False, league=None, since=None):
+    """n матчей, {hero: [пики, победы, баны, [пики по позициям 1–5], [победы по позициям]]}, турниры {название: матчей}.
+    t1 — только Tier 1; league — один турнир; since — не раньше этого времени."""
     pr = st.get("pro") or {}
     hs, lgs = {}, {}
     n = 0
     for v in (pr.get("m") or {}).values():
         if not v or not v[0]: continue
         if t1 and not is_t1(v[2], v[3]): continue
+        if league is not None and v[2] != league: continue
+        if since and (v[4] or 0) < since: continue
         n += 1
         lgs[v[2]] = lgs.get(v[2], 0) + 1
         picks, bans = v[0], v[1]
+        pos = v[5] if len(v) > 5 else {}
         for hid, win in picks:
-            h = hs.setdefault(str(hid), [0, 0, 0]); h[0] += 1; h[1] += win
+            h = hs.setdefault(str(hid), [0, 0, 0, [0] * 5, [0] * 5]); h[0] += 1; h[1] += win
+            ps = pos.get(str(hid))
+            if ps: h[3][ps - 1] += 1; h[4][ps - 1] += win
         for hid in bans:
-            h = hs.setdefault(str(hid), [0, 0, 0]); h[2] += 1
+            h = hs.setdefault(str(hid), [0, 0, 0, [0] * 5, [0] * 5]); h[2] += 1
     return n, hs, lgs
+
+
+def pro_tours(st):
+    """Список Tier 1 турниров (новые первыми) с данными по героям — для выбора на сайте."""
+    pr = st.get("pro") or {}
+    span = {}
+    for v in (pr.get("m") or {}).values():
+        if not v or not v[0] or not is_t1(v[2], v[3]): continue
+        a, b = span.get(v[2], (v[4], v[4]))
+        span[v[2]] = (min(a, v[4]), max(b, v[4]))
+    out = []
+    for nm in sorted(span, key=lambda n: -span[n][1]):
+        n, hs, _ = pro_out(st, league=nm)
+        out.append({"name": nm.strip(), "n": n, "from": span[nm][0], "to": span[nm][1], "h": hs})
+    return out
 
 
 SKILL_MATCHES = int(os.environ.get("SKILL_MATCHES", "20"))  # про- и титановских матчей с прокачкой за запуск
@@ -664,13 +725,13 @@ def build_stats(static):
         calls += collect_pro(st, static, maps)
     except Exception as e:
         print("pro error:", e)
-    pn, phs, plg = pro_out(st, True)             # Tier 1 — основной режим про-сцены
-    an, ahs, alg = pro_out(st)                   # все про-турниры (Tier 1 + Tier 2)
+    since = int(time.time()) - PRO_DAYS * 86400
+    pn, phs, plg = pro_out(st, True, since=since)   # Tier 1 за 45 дней — основной режим про-сцены
+    an, ahs, alg = pro_out(st, since=since)         # все про-турниры (Tier 1 + Tier 2)
+    tours = pro_tours(st)
     if pn >= 30:            # набралось — заменяем данные OpenDota heroStats на свои
         for hid, b in brackets.items():
-            b["pp"], b["pw"], b["pb"] = phs.get(hid, [0, 0, 0])
-    for hid, b in brackets.items():
-        b["ap"] = ahs.get(hid, [0, 0, 0])
+            b["pp"], b["pw"], b["pb"] = phs.get(hid, [0, 0, 0])[:3]
     try:
         calls += collect_skills(st, static, pub_cand, maps)
     except Exception as e:
@@ -724,7 +785,8 @@ def build_stats(static):
            "adv": adv, "items": st["items"], "sk": skills_out(st, static),
            "pro": {"n": pn, "an": an, "days": PRO_DAYS,
                    "lg": sorted(plg.items(), key=lambda x: -x[1])[:6],
-                   "alg": sorted(alg.items(), key=lambda x: -x[1])[:10]}, "calls": calls}
+                   "alg": sorted(alg.items(), key=lambda x: -x[1])[:10],
+                   "t1h": phs, "ah": ahs, "tours": tours}, "calls": calls}
     with open(os.path.join(DOCS, "stats.json"), "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False, separators=(",", ":"))
     print(f"stats: запросов к OpenDota {calls}, пар героев с данными {sum(len(v) for v in adv.values())//2}")

@@ -239,8 +239,16 @@ function foot(){
 }
 
 // ---------- статистика героя ----------
-let t1only = store.get("t1", true);   // про-сцена: только Tier 1 турниры (иначе все про-турниры)
-function proRow(h){ return t1only || !h.ap ? [h.pp || 0, h.pw || 0, h.pb || 0] : h.ap; }
+// про-сцена: какой набор матчей показывать — "t1" (все Тир-1 за 45 дней), "all" (все про-турниры) или название турнира
+let tour = store.get("tour", "t1");
+function proSrc(){
+  const P = T && T.pro; if (!P || !P.t1h) return null;
+  if (tour === "all") return {n: P.an, h: P.ah, label: `Все про-турниры за ${P.days} дней`};
+  const t = (P.tours || []).find(x => x.name === tour);
+  if (t) return {n: t.n, h: t.h, label: t.name, t};
+  return {n: P.n, h: P.t1h, label: `Все Тир-1 за ${P.days} дней`};
+}
+function proRow(h){ return [h.pp || 0, h.pw || 0, h.pb || 0]; }
 function heroWR(id, r = rank){
   const h = T && T.heroes[id]; if (!h) return null;
   let p = 0, w = 0;
@@ -441,7 +449,15 @@ function abBlock(a){
 function metaPage(){
   document.title = "Мета Dota 2 по позициям | DotaGuide";
   if (!T){ $("#app").innerHTML = `<h1>Мета по позициям</h1><div class="empty">Статистика появится после первого автообновления (обычно в течение часа после запуска сайта).</div>`; return; }
+  const src = rank === PRO ? proSrc() : null;
+  const byPos = !!(src && st.mpos);          // на про-сцене позиция — реальная, из матчей
   const all = S.heroes.map(h => {
+    if (src) {
+      const x = src.h[h.id]; if (!x) return null;
+      const p = byPos ? x[3][st.mpos-1] : x[0], w = byPos ? x[4][st.mpos-1] : x[1];
+      if (!p) return null;
+      return {h, wr: w/p*100, pr: src.n ? p/src.n*100 : null, br: src.n ? x[2]/src.n*100 : null, p, w};
+    }
     const w = heroWR(h.id); if (!w) return null;
     const pr = pickRate(h.id);
     return {h, wr: w.wr, pr, br: rank === PRO ? banRate(h.id) : null, p: w.p, w: w.w};
@@ -451,7 +467,7 @@ function metaPage(){
   const ps = all.map(r => r.p).sort((a,b)=>a-b), med = ps[Math.floor(ps.length/2)] || 0;
   const K = Math.max(20, Math.min(400, med));
   all.forEach(r => { r.score = (r.w + K/2) / (r.p + K) * 100; r.few = r.p < Math.max(10, med / 4); });
-  const rows = all.filter(r => (!st.mpos || r.h.pos.includes(st.mpos)) && matchHero(r.h, st.mq));
+  const rows = all.filter(r => (!st.mpos || byPos || r.h.pos.includes(st.mpos)) && matchHero(r.h, st.mq));
   const scores = rows.filter(r => !r.few).map(r => r.score).sort((a,b)=>b-a);
   const tierOf = s => { const i = scores.indexOf(s) / Math.max(1, scores.length - 1);
     return i <= .1 ? "S" : i <= .3 ? "A" : i <= .6 ? "B" : i <= .85 ? "C" : "D"; };
@@ -466,7 +482,11 @@ function metaPage(){
     <p class="sub">Кто сейчас чаще всех выигрывает. Тир и порядок — по винрейту с учётом числа игр: герой с 3 победами из 3 не будет выше героя со 150 играми и 57%.</p>
     <div class="bar">
       ${rankSelect("rk")}
-      ${rank===PRO && T.pro && T.pro.an ? `<div class="chips" id="t1"><span class="chip${t1only?" on":""}" data-t="1">Только Тир-1</span><span class="chip${!t1only?" on":""}" data-t="0">Все про-турниры</span></div>` : ""}
+      ${src ? `<select class="sel" id="tour" aria-label="Турнир">
+        <option value="t1"${src.label.startsWith("Все Тир-1")?" selected":""}>Все Тир-1 за ${T.pro.days} дней (${T.pro.n})</option>
+        ${(T.pro.tours||[]).map(t => `<option value="${esc(t.name)}"${src.t===t?" selected":""}>${esc(t.name)} (${t.n})</option>`).join("")}
+        <option value="all"${tour==="all"?" selected":""}>Все про-турниры за ${T.pro.days} дней (${T.pro.an})</option>
+      </select>` : ""}
       <div class="chips" id="mp"><span class="chip${!st.mpos?" on":""}" data-p="0">Все</span>${[1,2,3,4,5].map(p=>`<span class="chip${st.mpos===p?" on":""}" data-p="${p}">${p} · ${POSN[p]}</span>`).join("")}</div>
     </div>
     <div class="bar"><label class="search"><input id="mq" placeholder="Найти героя в таблице" value="${esc(st.mq)}" autocomplete="off"></label></div>
@@ -487,13 +507,10 @@ function metaPage(){
       ${rows.length?"":`<div class="empty">${S.heroes.some(h=>heroWR(h.id))?"Никого не нашёл.":"Для этого ранга пока нет статистики — выбери другой."}</div>`}
     </div>
     ${rank===8?`<p class="note">Титан: OpenDota не отдаёт общую статистику по этому рангу, поэтому она собирается из рейтинговых матчей игроков с рангом Титан (про и полупро) и накапливается с каждым обновлением.</p>`:""}
-    ${rank===PRO?`<p class="note">Про-сцена — ${T.pro && T.pro.an ? (t1only
-        ? `только Tier 1 турниры за последние ${T.pro.days} дней: ${T.pro.n} матчей (${T.pro.lg.map(x=>esc(x[0])+" — "+x[1]).join(", ") || "собираются"})`
-        : `все про-турниры (Tier 1 и Tier 2) за последние ${T.pro.days} дней: ${T.pro.an} матчей`)
-      : "турнирные матчи профессиональных команд за последнее время (OpenDota)"}. Матчей там намного меньше, чем в пабах, поэтому у редких героев цифры прыгают. «Банят» — в каком проценте про-матчей героя забанили.</p>`:""}
+    ${src?`<p class="note">Про-сцена — ${esc(src.label)}: ${src.n} матчей${src.t ? ` (${new Date(src.t.from*1000).toLocaleDateString("ru-RU",{day:"numeric",month:"long"})} – ${new Date(src.t.to*1000).toLocaleDateString("ru-RU",{day:"numeric",month:"long"})})` : ""}. ${st.mpos ? `Позиция ${st.mpos} — где герой реально стоял в матче (по линии и золоту): «Берут» — в скольких процентах матчей его пикнули именно на эту позицию.` : "«Берут» — в каком проценте матчей героя пикнули, «Банят» — забанили."} Новые Tier 1 турниры появляются в списке сами.</p>`:rank===PRO?`<p class="note">Про-сцена — турнирные матчи профессиональных команд (OpenDota).</p>`:""}
     <p class="note">Винрейт — по всем играм героя в выбранном ранге за последнее время (OpenDota), он не делится по позициям. Позиции — где героя обычно играют. «Берут» — в каком проценте матчей герой есть хотя бы в одной команде.</p>`;
   bindRank("rk", metaPage);
-  const t1 = $("#t1"); if (t1) t1.onclick = e => { const c = e.target.closest(".chip"); if (!c) return; t1only = c.dataset.t === "1"; store.set("t1", t1only); totCache = {}; metaPage(); };
+  const ts = $("#tour"); if (ts) ts.onchange = () => { tour = ts.value; store.set("tour", tour); metaPage(); };
   $("#mp").onclick = e => { const c = e.target.closest(".chip"); if (!c) return; st.mpos = +c.dataset.p; metaPage(); };
   document.querySelectorAll(".t th[data-s]").forEach(th => th.onclick = () => { st.msort = th.dataset.s === st.msort ? "score" : th.dataset.s; metaPage(); });
   const mq = $("#mq"); mq.oninput = e => { st.mq = e.target.value; const pos = mq.selectionStart; metaPage(); const n = $("#mq"); n.focus(); n.setSelectionRange(pos,pos); };
