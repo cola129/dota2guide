@@ -194,6 +194,19 @@ def build_static():
                     ru = re.sub(r"\s*\?\s*%?", " ", ru).strip()
                 item[ik] = ru[:1].upper() + ru[1:]
             abilities.append(item)
+        # таланты: уровень 1–4 в dotaconstants = 10/15/20/25 уровень героя
+        tal = []
+        for t in hab.get(npc, {}).get("talents", []):
+            en = (abil.get(t["name"]) or {}).get("dname") or ""
+            ru = clean(loc_ab.get("dota_tooltip_ability_" + t["name"], ""))
+            ph = re.findall(r"\{s:[^}]+\}", ru)
+            nums = re.findall(r"\d+(?:\.\d+)?", en)
+            if ph and len(ph) == 1 and len(nums) == 1:
+                ru = ru.replace(ph[0], nums[0])
+            elif ph or not ru:
+                ru = en
+            if ru:
+                tal.append([10 + 5 * (int(t["level"]) - 1), t["name"], ru])
         hype = clean(loc_d.get(npc + "_hype", ""))
         out_h.append({
             "id": h["id"], "k": short, "n": h["localized_name"], "a": ATTR.get(h["primary_attr"], "all"),
@@ -203,7 +216,7 @@ def build_static():
             "hype": hype, "al": h.get("aliases") or [],
             "st": [h["base_str"], h["str_gain"], h["base_agi"], h["agi_gain"], h["base_int"], h["int_gain"]],
             "ms": h["move_speed"], "ar": round(h["base_armor"], 1), "rng": h["attack_range"],
-            "hp": h["base_health"], "ab": abilities,
+            "hp": h["base_health"], "ab": abilities, "tal": tal,
         })
     out_h.sort(key=lambda x: x["n"])
 
@@ -242,8 +255,8 @@ def team(v):
     return []
 
 
-TITAN_CHECK = int(os.environ.get("TITAN_CHECK", "100"))     # сколько игроков проверить на ранг за запуск
-TITAN_PLAYERS = int(os.environ.get("TITAN_PLAYERS", "60")) # у скольких Титанов взять матчи за запуск
+TITAN_CHECK = int(os.environ.get("TITAN_CHECK", "60"))     # сколько игроков проверить на ранг за запуск
+TITAN_PLAYERS = int(os.environ.get("TITAN_PLAYERS", "50")) # у скольких Титанов взять матчи за запуск
 
 
 def collect_titan(st):
@@ -304,11 +317,104 @@ def collect_titan(st):
                 win = (m["player_slot"] < 128) == bool(m["radiant_win"])
                 v = t["h"].setdefault(str(m["hero_id"]), [0, 0]); v[0] += 1; v[1] += 1 if win else 0
                 got += 1
+                t.setdefault("mids", []).append(mid)
             rec["last"] = newest
             time.sleep(1.1)
         t["cur"] = (cur + TITAN_PLAYERS) % len(titans)
+    t["mids"] = sorted(set(t.get("mids", [])))[-400:]
     print(f"titan: игроков-Титанов {len(titans)}, новых игр {got}, всего (с затуханием) {round(sum(v[0] for v in t['h'].values()))}")
     return calls
+
+
+SKILL_MATCHES = int(os.environ.get("SKILL_MATCHES", "30"))  # матчей с порядком прокачки за запуск
+
+
+def collect_skills(st, static):
+    """Порядок прокачки и таланты: из про-матчей и матчей Титанов (в каждом — 10 героев).
+    ability_upgrades_arr есть в /matches даже у неразобранных матчей."""
+    sk = st.setdefault("sk", {"seen": [], "q": [], "h": {}})
+    calls = 0
+    for hd in sk["h"].values():
+        hd["n"] = round(hd["n"] * DECAY, 2)
+        for lv in hd["lv"].values():
+            for k in list(lv):
+                lv[k] = round(lv[k] * DECAY, 2)
+                if lv[k] < 0.05: del lv[k]
+    ids = {}
+    for k, v in get_json(CONST + "ability_ids.json").items():   # бывают ключи вида "3060,1617"
+        for x in str(k).split(","):
+            if x.strip().isdigit(): ids[int(x)] = v
+    allowed = {}
+    for h in static["heroes"]:
+        allowed[h["id"]] = {a["k"] for a in h["ab"] if not a.get("inn")} | {t[1] for t in h.get("tal", [])}
+    seen = set(sk["seen"])
+    try:
+        pm = get_json(OD + "proMatches"); calls += 1
+        pro = [m["match_id"] for m in pm if m.get("match_id") and (m.get("duration") or 0) >= 900]
+    except Exception as e:
+        print("proMatches:", e); pro = []
+    tit = list(reversed(st.get("titan", {}).get("mids", [])))
+    q = [m for m in sk["q"] + pro + tit if m not in seen]
+    q = list(dict.fromkeys(q))
+    # поровну про и титанов, свежие первыми
+    pro_q = [m for m in q if m in set(pro) or m in set(sk["q"])]
+    tit_q = [m for m in q if m not in set(pro_q)]
+    take = []
+    while len(take) < SKILL_MATCHES and (pro_q or tit_q):
+        if pro_q: take.append(pro_q.pop(0))
+        if tit_q and len(take) < SKILL_MATCHES: take.append(tit_q.pop(0))
+    got = 0
+    for mid in take:
+        seen.add(mid)
+        try:
+            m = get_json(OD + f"matches/{mid}"); calls += 1
+        except Exception as e:
+            print("match", mid, e); time.sleep(1.1); continue
+        if (m.get("duration") or 0) < 900:
+            time.sleep(1.1); continue
+        for p in m.get("players") or []:
+            arr = p.get("ability_upgrades_arr") or []
+            hid = p.get("hero_id")
+            if not arr or hid not in allowed or (p.get("leaver_status") or 0) != 0:
+                continue
+            ups = [(i + 1, ids.get(int(aid))) for i, aid in enumerate(arr[:25])]
+            ups = [(l, n) for l, n in ups if n in allowed[hid]]
+            if len(ups) < 6:
+                continue
+            hd = sk["h"].setdefault(str(hid), {"n": 0, "lv": {}})
+            hd["n"] += 1; got += 1
+            for l, name in ups:
+                lv = hd["lv"].setdefault(str(l), {})
+                lv[name] = lv.get(name, 0) + 1
+        time.sleep(1.1)
+    sk["q"] = (pro_q + tit_q)[:300]
+    sk["seen"] = sorted(seen)[-3000:]
+    print(f"skills: матчей {len(take)}, сборок героев {got}")
+    return calls
+
+
+def skills_out(st, static):
+    """Для сайта: самый частый выбор на каждом уровне и доли талантов."""
+    out = {}
+    tal_names = {h["id"]: {t[1] for t in h.get("tal", [])} for h in static["heroes"]}
+    for hid, hd in st.get("sk", {}).get("h", {}).items():
+        if hd["n"] < 1: continue
+        seq, tal = [], {}
+        for lvl in range(1, 26):
+            lv = hd["lv"].get(str(lvl), {})
+            abil = {k: v for k, v in lv.items() if k not in tal_names.get(int(hid), ())}
+            for k, v in lv.items():
+                if k in tal_names.get(int(hid), ()): tal[k] = tal.get(k, 0) + v
+            tot = sum(lv.values()); ts = tot - sum(abil.values())
+            if abil and max(abil.values()) > ts:
+                k, v = max(abil.items(), key=lambda x: x[1])
+                seq.append([k, round(v / tot * 100)])
+            elif ts > 0:
+                seq.append(["T", round(ts / tot * 100)])     # на этом уровне обычно берут талант
+            else:
+                seq.append(None)
+        out[hid] = {"n": round(hd["n"]), "seq": seq, "tal": {k: round(v, 1) for k, v in tal.items()}}
+    return out
 
 
 def build_stats(static):
@@ -384,6 +490,12 @@ def build_stats(static):
             g, w = tit.get(hid, [0, 0])
             b["b"][7] = [int(round(g)), int(round(w))]
 
+    # 2в) Порядок прокачки и таланты
+    try:
+        calls += collect_skills(st, static)
+    except Exception as e:
+        print("skills error:", e)
+
     # 3) Популярные предметы — по кругу, часть героев за запуск
     ids = [h["id"] for h in static["heroes"]]
     items_map = static["items"]
@@ -429,7 +541,7 @@ def build_stats(static):
         adv.setdefault(y, {})[x] = [round(-dx, 2), int(g)]
     out = {"at": int(time.time()), "matches": int(st["n"]), "heroes": brackets,
            "pub": {k: [int(g), round(w / g * 100, 2) if g else 0] for k, (g, w) in st["h"].items()},
-           "adv": adv, "items": st["items"], "calls": calls}
+           "adv": adv, "items": st["items"], "sk": skills_out(st, static), "calls": calls}
     with open(os.path.join(DOCS, "stats.json"), "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False, separators=(",", ":"))
     print(f"stats: запросов к OpenDota {calls}, пар героев с данными {sum(len(v) for v in adv.values())//2}")

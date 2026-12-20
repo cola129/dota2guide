@@ -154,6 +154,22 @@ footer{border-top:1px solid var(--line);color:var(--mut);font-size:13px;padding:
   .wbar{display:none}
 }
 @media (prefers-reduced-motion:reduce){.hc{transition:none}}
+.tQ{background:#3a4255!important;color:#aab4c8!important}
+.few{display:block;font-size:11px;color:var(--mut,#8a99a6);font-weight:400}
+.start{display:flex;align-items:center;gap:8px;margin:0 0 10px}
+.start img{width:32px;height:32px;border-radius:6px}
+.lvs{display:flex;flex-wrap:wrap;gap:6px}
+.lv{width:44px;text-align:center}
+.lv small{display:block;font-size:11px;color:var(--mut)}
+.lv img{width:40px;height:40px;border-radius:6px;display:block;margin:0 auto;background:#1a2030}
+.lv.tal b{display:grid;place-items:center;width:40px;height:40px;margin:0 auto;border-radius:6px;background:#3a2f12;color:var(--gold);font-size:16px}
+.tals{display:grid;gap:6px}
+.trow{display:grid;grid-template-columns:38px 1fr 1fr;gap:6px;align-items:stretch}
+.trow .tl{display:grid;place-items:center;border-radius:8px;background:#3a2f12;color:var(--gold)}
+.topt{border:1px solid var(--line);border-radius:8px;padding:7px 10px;font-size:14px}
+.topt small{color:var(--mut)}
+.topt.on{border-color:var(--gold);background:#2a2412}
+@media(max-width:600px){.trow{grid-template-columns:30px 1fr}.trow .topt:last-child{grid-column:2}}
 </style>
 </head>
 <body>
@@ -332,6 +348,7 @@ function heroPage(h){
         ${kpi}
       </div>
     </div>
+    <div class="card" style="margin-top:22px"><h3>Прокачка и таланты</h3>${skillBlock(h)}</div>
     <div class="cols" style="margin-top:22px">
       <div class="card"><h3>Что собирают</h3>${itemsBlock(h)}</div>
       <div class="card"><h3>Контрпики</h3>${countersBlock(h)}</div>
@@ -344,12 +361,49 @@ function heroPage(h){
 function itemsBlock(h){
   const it = T && T.items[h.id];
   if (!it) return `<p class="note">Сборка появится после автообновления (предметы обновляются по кругу, весь список героев — раз в сутки).</p>`;
-  const names = {s:"Стартовые",e:"Ранняя игра",m:"Середина игры",l:"Поздняя игра"};
+  const names = {s:"В начале (старт)",e:"Ранняя игра (early game)",m:"Середина игры (mid game)",l:"Поздняя игра (late game)"};
   return Object.keys(names).map(k => {
     const list = (it[k]||[]).map(([id]) => S.items[id]).filter(Boolean);
     if (!list.length) return "";
     return `<div class="stage"><h4>${names[k]}</h4><div class="items">${list.map(x=>`<div class="it" title="${esc(x.n)} — ${x.c} золота"><img loading="lazy" src="${iimg(x.k)}" alt="" onerror="${imgErr}"><span>${esc(x.n)}</span></div>`).join("")}</div></div>`;
   }).join("") + `<p class="note">По частоте покупки в матчах с OpenDota, слева — самые популярные.</p>`;
+}
+function skillBlock(h){
+  const sk = T && T.sk && T.sk[h.id];
+  const ab = {}; h.ab.forEach(a => ab[a.k] = a);
+  const tal = h.tal || [];
+  const tiers = [10,15,20,25].map(l => tal.filter(t => t[0] === l)).filter(x => x.length);
+  const talRows = tiers.map(opts => {
+    const c = opts.map(t => (sk && sk.tal[t[1]]) || 0), sum = c[0] + (c[1]||0);
+    const best = sum >= 2 ? (c[0] >= (c[1]||0) ? 0 : 1) : -1;
+    return `<div class="trow"><b class="tl">${opts[0][0]}</b>${opts.map((t,i)=>`<span class="topt${i===best?" on":""}">${esc(t[2])}${sum>=2?` <small>${Math.round(c[i]/sum*100)}%</small>`:""}</span>`).join("")}</div>`;
+  }).join("");
+  let seqHtml = "";
+  if (sk && sk.n >= 3) {
+    const cells = sk.seq.map((x, i) => {
+      if (!x) return "";
+      const lvl = i + 1;
+      if (x[0] === "T") return `<div class="lv tal" title="Уровень ${lvl}: талант"><small>${lvl}</small><b>Т</b></div>`;
+      const a = ab[x[0]]; if (!a) return "";
+      return `<div class="lv" title="Уровень ${lvl}: ${esc(a.n)} (${x[1]}% игроков)"><small>${lvl}</small><img loading="lazy" src="${aimg(a.k)}" alt="${esc(a.n)}" onerror="${imgErr}"></div>`;
+    }).join("");
+    const first = sk.seq[0] && ab[sk.seq[0][0]];
+    // порядок, в котором способности качают до максимума
+    const cnt = {}, order = [];
+    sk.seq.forEach(x => { if (x && x[0] !== "T") { cnt[x[0]] = (cnt[x[0]]||0) + 1; } });
+    const maxAt = {}; const c2 = {};
+    sk.seq.forEach((x, i) => { if (x && x[0] !== "T") { c2[x[0]] = (c2[x[0]]||0) + 1; if (c2[x[0]] === cnt[x[0]]) maxAt[x[0]] = i; } });
+    Object.keys(maxAt).sort((a,b) => maxAt[a] - maxAt[b]).forEach(k => ab[k] && order.push(ab[k]));
+    seqHtml = `
+      ${first ? `<p class="start">Начинай с <img src="${aimg(first.k)}" alt="" onerror="${imgErr}"> <b>${esc(first.n)}</b></p>` : ""}
+      <div class="lvs">${cells}</div>
+      ${order.length ? `<p class="note" style="margin-top:8px">Что качать в первую очередь: ${order.map(a => `<b>${esc(a.n)}</b>`).join(" → ")}</p>` : ""}`;
+  } else {
+    seqHtml = `<p class="note">Порядок прокачки появится, когда наберутся матчи с этим героем (собираются из про-матчей и игр Титанов при каждом обновлении).</p>`;
+  }
+  return `${seqHtml}
+    ${talRows ? `<h4 style="margin:16px 0 8px">Таланты — что брать на 10, 15, 20 и 25 уровне</h4><div class="tals">${talRows}</div>` : ""}
+    <p class="note">${sk && sk.n >= 3 ? `По ${sk.n} играм про и Титанов. Подсвечен талант, который берут чаще.` : "Проценты по талантам появятся вместе с порядком прокачки."}</p>`;
 }
 function countersBlock(h){
   if (!T || !T.adv[h.id]) return `<p class="note">Контрпики появятся после автообновления.</p>`;
@@ -384,23 +438,29 @@ function abBlock(a){
 function metaPage(){
   document.title = "Мета Dota 2 по позициям | DotaGuide";
   if (!T){ $("#app").innerHTML = `<h1>Мета по позициям</h1><div class="empty">Статистика появится после первого автообновления (обычно в течение часа после запуска сайта).</div>`; return; }
-  const rows = S.heroes.map(h => {
+  const all = S.heroes.map(h => {
     const w = heroWR(h.id); if (!w) return null;
     const pr = pickRate(h.id);
-    // сортировка и тир — по винрейту; у редких героев он сглажен к 50%, чтобы 3 игры из 3 не давали S-тир
-    const k = rank === PRO ? 15 : 25;
-    const wr = (w.w + k) / (w.p + 2*k) * 100;
-    return {h, wr: w.wr, pr, br: rank === PRO ? banRate(h.id) : null, p: w.p, score: wr};
-  }).filter(Boolean).filter(r => (!st.mpos || r.h.pos.includes(st.mpos)) && matchHero(r.h, st.mq));
-  const scores = rows.map(r => r.score).sort((a,b)=>b-a);
+    return {h, wr: w.wr, pr, br: rank === PRO ? banRate(h.id) : null, p: w.p, w: w.w};
+  }).filter(Boolean);
+  // Порядок и тир — по «надёжному» винрейту: к играм героя добавляются K виртуальных игр с 50%,
+  // где K — медианное число игр героя в этом ранге. 3 из 3 ≈ 50%, а 150 игр с 57% остаются высоко.
+  const ps = all.map(r => r.p).sort((a,b)=>a-b), med = ps[Math.floor(ps.length/2)] || 0;
+  const K = Math.max(20, Math.min(400, med));
+  all.forEach(r => { r.score = (r.w + K/2) / (r.p + K) * 100; r.few = r.p < Math.max(10, med / 4); });
+  const rows = all.filter(r => (!st.mpos || r.h.pos.includes(st.mpos)) && matchHero(r.h, st.mq));
+  const scores = rows.filter(r => !r.few).map(r => r.score).sort((a,b)=>b-a);
   const tierOf = s => { const i = scores.indexOf(s) / Math.max(1, scores.length - 1);
     return i <= .1 ? "S" : i <= .3 ? "A" : i <= .6 ? "B" : i <= .85 ? "C" : "D"; };
   const key = st.msort;
-  rows.sort((a,b) => key === "name" ? a.h.n.localeCompare(b.h.n) : (b[key] ?? 0) - (a[key] ?? 0));
+  const sk = key === "wr" ? "score" : key;            // колонка «Винрейт» тоже сортируется по надёжному винрейту
+  rows.sort((a,b) => key === "name" ? a.h.n.localeCompare(b.h.n)
+    : sk === "score" && a.few !== b.few ? a.few - b.few          // герои с малым числом игр — в конец
+    : (b[sk] ?? 0) - (a[sk] ?? 0));
   const minW = Math.min(...rows.map(r=>r.wr)), maxW = Math.max(...rows.map(r=>r.wr));
   $("#app").innerHTML = `
     <h1>Мета по позициям</h1>
-    <p class="sub">Кто сейчас чаще всех выигрывает. Тир и порядок — по винрейту внутри выбранной позиции и ранга (у героев с малым числом игр винрейт сглажен).</p>
+    <p class="sub">Кто сейчас чаще всех выигрывает. Тир и порядок — по винрейту с учётом числа игр: герой с 3 победами из 3 не будет выше героя со 150 играми и 57%.</p>
     <div class="bar">
       ${rankSelect("rk")}
       <div class="chips" id="mp"><span class="chip${!st.mpos?" on":""}" data-p="0">Все</span>${[1,2,3,4,5].map(p=>`<span class="chip${st.mpos===p?" on":""}" data-p="${p}">${p} · ${POSN[p]}</span>`).join("")}</div>
@@ -414,10 +474,10 @@ function metaPage(){
         ${rank===PRO?`<th class="num" data-s="br">Банят${key==="br"?" ↓":""}</th>`:""}
         <th class="num hide-m" data-s="p">Матчей${key==="p"?" ↓":""}</th>
       </tr></thead><tbody>
-      ${rows.map(r => { const t = tierOf(r.score); const f = (r.wr-minW)/Math.max(.01,maxW-minW)*100;
-        return `<tr><td><span class="tier t${t}">${t}</span></td>
+      ${rows.map(r => { const t = r.few ? "?" : tierOf(r.score); const f = (r.wr-minW)/Math.max(.01,maxW-minW)*100;
+        return `<tr><td><span class="tier t${t==="?"?"Q":t}"${t==="?"?' title="Мало игр — тир не считается"':""}>${t}</span></td>
         <td><a class="h" href="#hero-${r.h.k}"><img loading="lazy" src="${himg(r.h.k)}" alt="" onerror="${imgErr}"><span>${esc(r.h.n)}</span></a></td>
-        <td class="num"><b class="${r.wr>=50?"up":"down"}">${pct(r.wr)}</b><span class="wbar"><i style="width:${f}%;background:${r.wr>=50?"var(--good)":"var(--bad)"}"></i></span></td>
+        <td class="num"><b class="${r.wr>=50?"up":"down"}">${pct(r.wr)}</b>${r.few?'<small class="few" title="Мало игр — винрейт ненадёжный">мало игр</small>':""}<span class="wbar"><i style="width:${f}%;background:${r.wr>=50?"var(--good)":"var(--bad)"}"></i></span></td>
         <td class="num">${pct(r.pr)}</td>${rank===PRO?`<td class="num">${pct(r.br)}</td>`:""}<td class="num hide-m">${r.p.toLocaleString("ru-RU")}</td></tr>`; }).join("")}
       </tbody></table>
       ${rows.length?"":`<div class="empty">${S.heroes.some(h=>heroWR(h.id))?"Никого не нашёл.":"Для этого ранга пока нет статистики — выбери другой."}</div>`}
