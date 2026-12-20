@@ -792,8 +792,56 @@ def build_stats(static):
     print(f"stats: запросов к OpenDota {calls}, пар героев с данными {sum(len(v) for v in adv.values())//2}")
 
 
+TEAMS_TOP = 30
+
+
+def build_teams():
+    """Топ-30 активных про-команд по рейтингу OpenDota и их текущие составы. Раз в сутки."""
+    path = os.path.join(DOCS, "teams.json")
+    old = load(path, {})
+    now = int(time.time())
+    if now - old.get("at", 0) < 20 * 3600:
+        print("teams: свежие, пропускаю"); return
+    teams = get_json(OD + "teams")
+    # только команды, игравшие последние 60 дней
+    act = [t for t in teams if t.get("team_id") and t.get("name") and now - (t.get("last_match_time") or 0) < 60 * 86400]
+    act.sort(key=lambda t: -(t.get("rating") or 0))
+    pros = {}
+    try:
+        for p in get_json(OD + "proPlayers"):
+            pros[p.get("account_id")] = p
+    except Exception as e:
+        print("teams proPlayers:", e)
+    out = []
+    for i, t in enumerate(act[:TEAMS_TOP]):
+        roster = []
+        try:
+            pl = get_json(OD + f"teams/{t['team_id']}/players")
+            cur = [x for x in pl if x.get("is_current_team_member")]
+            cur.sort(key=lambda x: -(x.get("games_played") or 0))
+            for x in cur[:7]:
+                pp = pros.get(x.get("account_id")) or {}
+                roster.append({"name": pp.get("name") or x.get("name") or "?", "id": x.get("account_id"),
+                               "cc": (pp.get("country_code") or "").upper(), "role": pp.get("fantasy_role") or 0,
+                               "g": x.get("games_played") or 0})
+        except Exception as e:
+            print("team players", t["team_id"], e)
+        out.append({"r": i + 1, "id": t["team_id"], "name": t["name"], "tag": t.get("tag") or "",
+                    "logo": t.get("logo_url") or "", "rating": round(t.get("rating") or 0),
+                    "w": t.get("wins") or 0, "l": t.get("losses") or 0, "last": t.get("last_match_time") or 0,
+                    "pl": roster})
+        time.sleep(1.1)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump({"at": now, "teams": out}, f, ensure_ascii=False, separators=(",", ":"))
+    print(f"teams: {len(out)} команд, игроков {sum(len(t['pl']) for t in out)}")
+
+
 if __name__ == "__main__":
     mode = sys.argv[1] if len(sys.argv) > 1 else "all"
     static = build_static() if mode in ("static", "all") else load(os.path.join(DOCS, "static.json"), None)
     if mode in ("stats", "all"):
         build_stats(static)
+        try:
+            build_teams()
+        except Exception as e:
+            print("teams error:", e)

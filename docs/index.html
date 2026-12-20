@@ -170,6 +170,27 @@ footer{border-top:1px solid var(--line);color:var(--mut);font-size:13px;padding:
 .topt small{color:var(--mut)}
 .topt.on{border-color:var(--gold);background:#2a2412}
 @media(max-width:600px){.trow{grid-template-columns:30px 1fr}.trow .topt:last-child{grid-column:2}}
+.teams{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px}
+.team{padding:12px 14px}
+.team .th{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+.team .rk{color:var(--gold);min-width:34px;font-size:18px}
+.tlogo{width:36px;height:36px;object-fit:contain;border-radius:6px;background:#0f1218}
+.tn{font-weight:700}
+.team small{color:var(--mut)}
+.roster{display:flex;flex-wrap:wrap;gap:5px}
+.pl{border:1px solid var(--line);border-radius:7px;padding:3px 8px;font-size:13px}
+.mon{margin:18px 0 8px;text-transform:capitalize}
+.ev{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:12px 14px;margin-bottom:8px}
+.ev.past{opacity:.6}
+.ev.live{border-color:var(--gold)}
+.evm{color:var(--mut);font-size:13px;margin-top:3px}
+.evr{display:flex;flex-direction:column;align-items:flex-end;gap:4px;white-space:nowrap}
+.st{font-size:12px;border-radius:6px;padding:2px 7px;background:#20283a;color:var(--mut)}
+.st.live{background:#3a2f12;color:var(--gold)}
+.st.soon{background:#13301f;color:#5fd38d}
+.evl{font-size:13px;color:var(--gold)}
+.tbc{color:var(--mut)}
+@media(max-width:600px){.ev{flex-direction:column;align-items:flex-start}.evr{align-items:flex-start;flex-direction:row;flex-wrap:wrap}}
 </style>
 </head>
 <body>
@@ -180,6 +201,7 @@ footer{border-top:1px solid var(--line);color:var(--mut);font-size:13px;padding:
       <a href="#heroes" data-t="heroes">Герои</a>
       <a href="#meta" data-t="meta">Мета</a>
       <a href="#counters" data-t="counters">Контрпики</a>
+      <a href="#pro" data-t="pro">Про</a>
       <a href="#tips" data-t="tips">Новичкам</a>
     </nav>
     <span class="patch" id="patch">Патч …</span>
@@ -275,6 +297,7 @@ function route(){
   if (h.startsWith("hero-") && H[h.slice(5)]) heroPage(H[h.slice(5)]);
   else if (h === "meta") metaPage();
   else if (h === "counters") counterPage();
+  else if (h === "pro") proPage();
   else if (h === "tips") tipsPage();
   else heroesPage();
 }
@@ -446,6 +469,60 @@ function abBlock(a){
 }
 
 // ---------- Мета ----------
+// ---------- про-сцена: рейтинг команд и календарь Tier 1 ----------
+let PROD = null;
+async function proPage(){
+  document.title = "Про-сцена Dota 2: рейтинг команд, календарь Tier 1 | DotaGuide";
+  if (!PROD) {
+    $("#app").innerHTML = `<h1>Про-сцена</h1><div class="empty">Загружаю…</div>`;
+    const get = async u => { try { const r = await fetch(u, {cache:"no-cache"}); return r.ok ? r.json() : null; } catch(e){ return null; } };
+    const [tm, ev] = await Promise.all([get("data/teams.json"), get("data/events.json")]);
+    PROD = {tm, ev};
+    if (location.hash !== "#pro") return;
+  }
+  const tab = st.prot || "teams";
+  const ROLE = {1:"кор", 2:"саппорт"};
+  const flag = cc => cc && cc.length === 2 ? String.fromCodePoint(...[...cc].map(c => 127397 + c.charCodeAt(0))) : "";
+  const fmt = d => new Date(d + "T12:00:00").toLocaleDateString("ru-RU", {day:"numeric", month:"long"});
+  let body = "";
+  if (tab === "teams") {
+    const T30 = PROD.tm && PROD.tm.teams || [];
+    body = T30.length ? `
+      <div class="teams">${T30.map(t => `
+        <div class="card team">
+          <div class="th"><b class="rk">#${t.r}</b>
+            ${t.logo ? `<img class="tlogo" loading="lazy" src="${esc(t.logo)}" alt="" onerror="this.remove()">` : ""}
+            <div><div class="tn">${esc(t.name)}</div><small>рейтинг ${t.rating} · ${t.w}–${t.l}</small></div></div>
+          <div class="roster">${t.pl.length ? t.pl.slice(0,5).map(p => `<span class="pl">${flag(p.cc)} ${esc(p.name)}${ROLE[p.role] ? ` <small>${ROLE[p.role]}</small>` : ""}</span>`).join("") : `<small class="note">Состав неизвестен</small>`}</div>
+        </div>`).join("")}</div>
+      <p class="note">Рейтинг — Эло про-команд OpenDota по результатам официальных матчей; в списке только команды, игравшие последние 60 дней. Составы — текущие игроки команды по данным OpenDota${PROD.tm.at ? `, обновлено ${new Date(PROD.tm.at*1000).toLocaleDateString("ru-RU",{day:"numeric",month:"long"})}` : ""}. Рейтинг может отличаться от рейтингов Liquipedia и ESL.</p>`
+      : `<div class="empty">Рейтинг команд появится после ближайшего автообновления.</div>`;
+  } else {
+    const today = new Date().toISOString().slice(0,10);
+    const evs = (PROD.ev && PROD.ev.events || []).slice().sort((a,b) => a.from.localeCompare(b.from));
+    const st_ = e => e.to < today ? "past" : e.from <= today ? "live" : "soon";
+    const groups = {};
+    evs.forEach(e => { const m = new Date(e.from + "T12:00:00").toLocaleDateString("ru-RU", {month:"long", year:"numeric"}); (groups[m] = groups[m] || []).push(e); });
+    const tours = new Set(((T && T.pro && T.pro.tours) || []).map(t => t.name));
+    body = Object.entries(groups).map(([m, list]) => `
+      <h3 class="mon">${m}</h3>
+      ${list.map(e => { const s2 = st_(e); return `
+        <div class="card ev ${s2}">
+          <div><b>${esc(e.name)}</b>${e.tbc ? ` <small class="tbc">название уточняется</small>` : ""}
+            <div class="evm">${fmt(e.from)} – ${fmt(e.to)} · ${esc(e.org)}${e.where ? " · " + esc(e.where) : ""}${e.teams ? ` · ${e.teams} команд` : ""}</div></div>
+          <div class="evr">${e.prize ? `<b>${esc(e.prize)}</b>` : ""}
+            <span class="st ${s2}">${s2 === "live" ? "идёт сейчас" : s2 === "past" ? "завершён" : "скоро"}</span>
+            ${e.tour && tours.has(e.tour) ? `<a class="evl" href="#meta" data-tour="${esc(e.tour)}">мета турнира →</a>` : ""}</div>
+        </div>`; }).join("")}`).join("") + `<p class="note">${esc(PROD.ev && PROD.ev.note || "")}</p>`;
+  }
+  $("#app").innerHTML = `
+    <h1>Про-сцена</h1>
+    <p class="sub">Топ-30 команд мира с составами и календарь Tier 1 турниров.</p>
+    <div class="bar"><div class="chips" id="pt"><span class="chip${tab==="teams"?" on":""}" data-t="teams">Рейтинг команд</span><span class="chip${tab==="cal"?" on":""}" data-t="cal">Календарь Tier 1</span></div></div>
+    ${body}`;
+  $("#pt").onclick = e => { const c = e.target.closest(".chip"); if (!c) return; st.prot = c.dataset.t; proPage(); };
+  document.querySelectorAll(".evl").forEach(a => a.onclick = () => { tour = a.dataset.tour; store.set("tour", tour); rank = PRO; store.set("rank", rank); });
+}
 function metaPage(){
   document.title = "Мета Dota 2 по позициям | DotaGuide";
   if (!T){ $("#app").innerHTML = `<h1>Мета по позициям</h1><div class="empty">Статистика появится после первого автообновления (обычно в течение часа после запуска сайта).</div>`; return; }

@@ -1,0 +1,19 @@
+{
+  "note": "Tier 1 турниры. Даты — из анонсов организаторов (ESL, BLAST, PGL). Новые турниры добавляются в этот файл.",
+  "events": [
+    {"name": "PARI Universe", "org": "Fissure", "from": "2026-10-22", "to": "2026-11-01", "where": "LAN"},
+    {"name": "BLAST SLAM IX", "org": "BLAST", "from": "2026-11-20", "to": "2026-11-29", "prize": "$750 000", "where": "LAN", "tour": "BLAST SLAM IX"},
+    {"name": "DreamLeague Season 30", "org": "ESL", "from": "2026-12-02", "to": "2026-12-13", "prize": "$750 000", "where": "Онлайн (Европа)", "teams": 24, "tour": "DreamLeague Season 30"},
+    {"name": "DreamLeague Season 31", "org": "ESL", "from": "2027-01-20", "to": "2027-01-31", "prize": "$500 000", "where": "Онлайн"},
+    {"name": "BLAST SLAM X", "org": "BLAST", "from": "2027-02-16", "to": "2027-02-28", "prize": "$750 000", "where": "Мальта", "teams": 16},
+    {"name": "PGL Wallachia Season 10", "org": "PGL", "from": "2027-03-02", "to": "2027-03-14", "prize": "$1 000 000", "where": "Бухарест"},
+    {"name": "ESL One Europe 2027", "org": "ESL", "from": "2027-03-28", "to": "2027-04-04", "where": "LAN", "tbc": true},
+    {"name": "DreamLeague Season 32", "org": "ESL", "from": "2027-04-26", "to": "2027-05-09", "prize": "$750 000", "where": "Онлайн"},
+    {"name": "PGL Wallachia Season 11", "org": "PGL", "from": "2027-05-11", "to": "2027-05-23", "prize": "$1 000 000", "where": "Бухарест"},
+    {"name": "BLAST SLAM XI", "org": "BLAST", "from": "2027-05-25", "to": "2027-06-06", "prize": "$750 000", "teams": 16},
+    {"name": "BLAST SLAM XII", "org": "BLAST", "from": "2027-09-17", "to": "2027-09-26", "prize": "$750 000", "teams": 16},
+    {"name": "PGL Wallachia Season 12", "org": "PGL", "from": "2027-10-19", "to": "2027-10-31", "prize": "$1 000 000", "where": "Бухарест"},
+    {"name": "PGL Dota 2 Event 4", "org": "PGL", "from": "2027-11-16", "to": "2027-11-28", "prize": "$1 000 000", "tbc": true},
+    {"name": "BLAST SLAM XIII", "org": "BLAST", "from": "2027-12-07", "to": "2027-12-19", "prize": "$750 000", "teams": 16}
+  ]
+}
