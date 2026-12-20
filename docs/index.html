@@ -351,6 +351,7 @@ function itemsBlock(h){
 function countersBlock(h){
   if (!T || !T.adv[h.id]) return `<p class="note">Контрпики появятся после автообновления.</p>`;
   const rows = Object.entries(T.adv[h.id]).filter(([b,[v,g]]) => HID[b] && g >= 80);
+  if (rows.length < 6) return `<p class="note">Пока мало матчей с этим героем — контрпики наберутся за 1–2 дня автообновлений.</p>`;
   const weak = rows.slice().sort((x,y)=>x[1][0]-y[1][0]).slice(0,7);
   const strong = rows.slice().sort((x,y)=>y[1][0]-x[1][0]).slice(0,7);
   const row = ([b,[v,g]], inv) => { const o = HID[b]; const val = inv ? -v : v;
@@ -446,7 +447,7 @@ function counterPage(){
       <div class="card">
         <div class="bar" style="justify-content:space-between"><h3 style="margin:0">Лучшие ответы</h3>
           <div class="chips" id="cp"><span class="chip${!st.cpos?" on":""}" data-p="0">Все</span>${[1,2,3,4,5].map(p=>`<span class="chip${st.cpos===p?" on":""}" data-p="${p}" title="${POSN[p]}">${p}</span>`).join("")}</div></div>
-        ${!en.length ? `<div class="empty">Сначала выбери хотя бы одного врага.</div>` : `<div class="mlist">${recs.map(r=>`
+        ${!en.length ? `<div class="empty">Сначала выбери хотя бы одного врага.</div>` : !recs.length ? `<div class="empty">Пока мало матчей против этих героев — данные наберутся за 1–2 дня.</div>` : `<div class="mlist">${recs.map(r=>`
           <a class="mrow" href="#hero-${r.h.k}"><img loading="lazy" src="${himg(r.h.k)}" alt="" onerror="${imgErr}">
             <span class="nm">${esc(r.h.n)}<span class="vs">${r.vs.map((v,i)=>`<span class="${v==null?"":v>0?"up":"down"}" title="против ${esc(H[en[i]].n)}">${v==null?"?":(v>0?"+":"")+v.toFixed(1)}</span>`).join("")}</span></span>
             <span class="v ${r.sum>0?"up":"down"}">${r.sum>0?"+":""}${r.sum.toFixed(1)}</span></a>`).join("")}</div>
