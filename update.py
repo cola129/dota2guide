@@ -326,7 +326,7 @@ def collect_titan(st):
     return calls
 
 
-PRO_MATCHES = int(os.environ.get("PRO_MATCHES", "120"))   # про-матчей текущего патча с драфтом за запуск
+PRO_MATCHES = int(os.environ.get("PRO_MATCHES", "60"))   # про-матчей текущего патча с драфтом за запуск
 PRO_TIERS = {"premium", "professional"}                    # какие лиги собираем (premium = Tier 1)
 # Tier 1 по названию турнира: метки уровня у OpenDota ненадёжны (DreamLeague S30 там «professional»).
 T1_RE = re.compile(r"^\s*(dreamleague season|blast slam|esl one|pgl wallachia|the international|riyadh masters|"
