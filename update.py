@@ -326,8 +326,9 @@ def collect_titan(st):
     return calls
 
 
-PRO_MATCHES = int(os.environ.get("PRO_MATCHES", "100"))   # про-матчей текущего патча с драфтом за запуск
-PRO_TIERS = {"premium", "professional"}                    # какие лиги считаем «про-сценой»
+PRO_MATCHES = int(os.environ.get("PRO_MATCHES", "80"))   # про-матчей текущего патча с драфтом за запуск
+PRO_TIERS = {"premium", "professional"}                    # какие лиги собираем (premium = Tier 1)
+PRO_DAYS = 45                                              # окно: последние Tier 1 турниры (как «last 30 days» у d2pt)
 
 
 def add_skill_build(sk, m, ids, allowed):
@@ -361,17 +362,18 @@ def ability_maps(static):
 
 
 def collect_pro(st, static, maps):
-    """Все про-матчи текущего патча (премиум и проф. лиги): пики, баны, победы — как на d2pt.
-    Без затухания: считаем весь патч. Новый патч — счёт с нуля."""
-    patches = get_json(CONST + "patch.json")
-    cur = patches[-1]
-    start = calendar.timegm(time.strptime(cur["date"][:19], "%Y-%m-%dT%H:%M:%S"))
-    pr = st.get("pro")
-    if not pr or pr.get("patch") != cur["name"]:
-        pr = st["pro"] = {"patch": cur["name"], "start": start, "list": {}, "m": {}, "back": 0, "done_back": False,
-                          "tiers": {}, "tiers_at": 0}
-    calls = 0
+    """Про-матчи за последние PRO_DAYS дней (Tier 1 = premium и проф. лиги отдельно): пики, баны, победы.
+    Без затухания — окно скользит, старые матчи выпадают."""
     now = int(time.time())
+    start = now - PRO_DAYS * 86400
+    pr = st.get("pro")
+    if not pr or pr.get("ver") != 2:
+        pr = st["pro"] = {"ver": 2, "list": {}, "m": {}, "back": 0, "done_back": False, "tiers": {}, "tiers_at": 0}
+    # окно сдвинулось — выкидываем старое
+    for d in ("list", "m"):
+        for k in [k for k, v in pr[d].items() if isinstance(v, list) and v and (v[-1] or 0) < start]:
+            del pr[d][k]
+    calls = 0
     if now - pr.get("tiers_at", 0) > 86400 or not pr["tiers"]:
         try:
             lg = get_json(OD + "leagues"); calls += 1
@@ -386,8 +388,9 @@ def collect_pro(st, static, maps):
             mid = r.get("match_id"); 
             if not mid or (r.get("start_time") or 0) < start: continue
             if (r.get("duration") or 0) < 900: continue
-            if tiers and tiers.get(str(r.get("leagueid"))) not in PRO_TIERS: continue
-            pr["list"].setdefault(str(mid), r.get("league_name") or "")
+            tier = tiers.get(str(r.get("leagueid"))) or ""
+            if tiers and tier not in PRO_TIERS: continue
+            pr["list"].setdefault(str(mid), [r.get("league_name") or "", tier, r.get("start_time") or 0])
 
     # свежие матчи (первая страница) + листание в прошлое до начала патча
     try:
@@ -410,7 +413,9 @@ def collect_pro(st, static, maps):
     ids, allowed = maps
     sk = st.setdefault("sk", {"seen": [], "q": [], "h": {}})
     seen = set(sk["seen"])
-    todo = sorted((int(m) for m in pr["list"] if m not in pr["m"]), reverse=True)[:PRO_MATCHES]
+    # сначала Tier 1, внутри — свежие
+    todo = sorted((int(m) for m in pr["list"] if m not in pr["m"]),
+                  key=lambda m: (pr["list"][str(m)][1] != "premium", -m))[:PRO_MATCHES]
     builds = 0
     for mid in todo:
         try:
@@ -420,7 +425,7 @@ def collect_pro(st, static, maps):
         pb = m.get("picks_bans") or []
         rw = m.get("radiant_win")
         if rw is None:
-            pr["m"][str(mid)] = None; time.sleep(1.1); continue
+            pr["m"][str(mid)] = [None, None, "", "", (pr["list"].get(str(mid)) or [0, 0, 0])[2]]; time.sleep(1.1); continue
         picks, bans = [], []
         if pb:
             for x in pb:
@@ -429,30 +434,35 @@ def collect_pro(st, static, maps):
         else:
             for p in m.get("players") or []:
                 picks.append([p["hero_id"], 1 if (p["player_slot"] < 128) == bool(rw) else 0])
-        pr["m"][str(mid)] = [picks, bans]
+        lg = pr["list"].get(str(mid)) or ["", "", 0]
+        pr["m"][str(mid)] = [picks, bans, lg[0], lg[1], lg[2]]
         if mid not in seen:
             builds += add_skill_build(sk, m, ids, allowed); seen.add(mid)
         time.sleep(1.1)
     sk["seen"] = sorted(seen)[-3000:]
-    ok = sum(1 for v in pr["m"].values() if v)
-    print(f"pro: патч {cur['name']}, матчей в списке {len(pr['list'])}, с драфтом {ok}, новых {len(todo)}, "
+    ok = sum(1 for v in pr["m"].values() if v and v[0])
+    t1 = sum(1 for v in pr["m"].values() if v and v[0] and v[3] == "premium")
+    print(f"pro: за {PRO_DAYS} дн. матчей в списке {len(pr['list'])}, с драфтом {ok} (Tier 1: {t1}), новых {len(todo)}, "
           f"прошлое дочитано: {pr['done_back']}, сборок {builds}")
     return calls
 
 
-def pro_out(st):
+def pro_out(st, tiers=None):
+    """n матчей, {hero: [пики, победы, баны]}, турниры {название: матчей}. tiers=None — все собранные лиги."""
     pr = st.get("pro") or {}
-    hs = {}
+    hs, lgs = {}, {}
     n = 0
     for v in (pr.get("m") or {}).values():
-        if not v: continue
+        if not v or not v[0]: continue
+        if tiers and v[3] not in tiers: continue
         n += 1
-        picks, bans = v
+        lgs[v[2]] = lgs.get(v[2], 0) + 1
+        picks, bans = v[0], v[1]
         for hid, win in picks:
             h = hs.setdefault(str(hid), [0, 0, 0]); h[0] += 1; h[1] += win
         for hid in bans:
             h = hs.setdefault(str(hid), [0, 0, 0]); h[2] += 1
-    return n, hs
+    return n, hs, lgs
 
 
 SKILL_MATCHES = int(os.environ.get("SKILL_MATCHES", "20"))  # про- и титановских матчей с прокачкой за запуск
@@ -644,11 +654,13 @@ def build_stats(static):
         calls += collect_pro(st, static, maps)
     except Exception as e:
         print("pro error:", e)
-    pn, phs = pro_out(st)
+    pn, phs, plg = pro_out(st, {"premium"})      # Tier 1 — основной режим про-сцены
+    an, ahs, alg = pro_out(st)                   # все про-турниры (Tier 1 + Tier 2)
     if pn >= 30:            # набралось — заменяем данные OpenDota heroStats на свои
         for hid, b in brackets.items():
-            v = phs.get(hid, [0, 0, 0])
-            b["pp"], b["pw"], b["pb"] = v
+            b["pp"], b["pw"], b["pb"] = phs.get(hid, [0, 0, 0])
+    for hid, b in brackets.items():
+        b["ap"] = ahs.get(hid, [0, 0, 0])
     try:
         calls += collect_skills(st, static, pub_cand, maps)
     except Exception as e:
@@ -700,7 +712,9 @@ def build_stats(static):
     out = {"at": int(time.time()), "matches": int(st["n"]), "heroes": brackets,
            "pub": {k: [int(g), round(w / g * 100, 2) if g else 0] for k, (g, w) in st["h"].items()},
            "adv": adv, "items": st["items"], "sk": skills_out(st, static),
-           "pro": {"n": pn, "patch": (st.get("pro") or {}).get("patch")}, "calls": calls}
+           "pro": {"n": pn, "an": an, "days": PRO_DAYS,
+                   "lg": sorted(plg.items(), key=lambda x: -x[1])[:6],
+                   "alg": sorted(alg.items(), key=lambda x: -x[1])[:10]}, "calls": calls}
     with open(os.path.join(DOCS, "stats.json"), "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False, separators=(",", ":"))
     print(f"stats: запросов к OpenDota {calls}, пар героев с данными {sum(len(v) for v in adv.values())//2}")

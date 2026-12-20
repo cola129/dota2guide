@@ -239,10 +239,12 @@ function foot(){
 }
 
 // ---------- статистика героя ----------
+let t1only = store.get("t1", true);   // про-сцена: только Tier 1 турниры (иначе все про-турниры)
+function proRow(h){ return t1only || !h.ap ? [h.pp || 0, h.pw || 0, h.pb || 0] : h.ap; }
 function heroWR(id, r = rank){
   const h = T && T.heroes[id]; if (!h) return null;
   let p = 0, w = 0;
-  if (r === PRO) { p = h.pp || 0; w = h.pw || 0; }
+  if (r === PRO) { [p, w] = proRow(h); }
   else if (r === 0) h.b.forEach(x => { p += x[0]; w += x[1]; });
   else { p = h.b[r-1][0]; w = h.b[r-1][1]; }
   return p ? {p, w, wr: w/p*100} : null;
@@ -254,7 +256,7 @@ function totalPicks(r = rank){
   return totCache[r] = t;
 }
 function pickRate(id, r = rank){ const x = heroWR(id, r); const t = totalPicks(r); return x && t ? x.p / (t/10) * 100 : null; }
-function banRate(id){ const h = T && T.heroes[id]; const t = totalPicks(PRO); return h && t ? (h.pb || 0) / (t/10) * 100 : null; }
+function banRate(id){ const h = T && T.heroes[id]; const t = totalPicks(PRO); return h && t ? proRow(h)[2] / (t/10) * 100 : null; }
 function adv(a, b){ const x = T && T.adv[a] && T.adv[a][b]; return x ? x[0] : null; }
 
 // ---------- роутер ----------
@@ -327,8 +329,8 @@ function heroPage(h){
     <div class="kpis">
       <div class="kpi"><small>Винрейт · ${RANKS[rank]}</small><b class="${wr? (wr.wr>=avg?"up":"down"):""}">${wr?pct(wr.wr):"—"}</b></div>
       <div class="kpi"><small>Берут в матчах</small><b>${pr!=null?pct(pr):"—"}</b></div>
-      <div class="kpi"><small>Про-сцена: пики / баны</small><b>${pro?pro.pp+" / "+pro.pb:"—"}</b></div>
-      <div class="kpi"><small>Винрейт на про-сцене</small><b>${pro&&pro.pp?pct(pro.pw/pro.pp*100):"—"}</b></div>
+      <div class="kpi"><small>Тир-1 турниры: пики / баны</small><b>${pro?pro.pp+" / "+pro.pb:"—"}</b></div>
+      <div class="kpi"><small>Винрейт на Тир-1</small><b>${pro&&pro.pp?pct(pro.pw/pro.pp*100):"—"}</b></div>
     </div>` : `<p class="note">Винрейты появятся после первого автообновления.</p>`;
   $("#app").innerHTML = `
     <a class="back" href="#heroes">← Все герои</a>
@@ -464,6 +466,7 @@ function metaPage(){
     <p class="sub">Кто сейчас чаще всех выигрывает. Тир и порядок — по винрейту с учётом числа игр: герой с 3 победами из 3 не будет выше героя со 150 играми и 57%.</p>
     <div class="bar">
       ${rankSelect("rk")}
+      ${rank===PRO && T.pro && T.pro.an ? `<div class="chips" id="t1"><span class="chip${t1only?" on":""}" data-t="1">Только Тир-1</span><span class="chip${!t1only?" on":""}" data-t="0">Все про-турниры</span></div>` : ""}
       <div class="chips" id="mp"><span class="chip${!st.mpos?" on":""}" data-p="0">Все</span>${[1,2,3,4,5].map(p=>`<span class="chip${st.mpos===p?" on":""}" data-p="${p}">${p} · ${POSN[p]}</span>`).join("")}</div>
     </div>
     <div class="bar"><label class="search"><input id="mq" placeholder="Найти героя в таблице" value="${esc(st.mq)}" autocomplete="off"></label></div>
@@ -484,9 +487,13 @@ function metaPage(){
       ${rows.length?"":`<div class="empty">${S.heroes.some(h=>heroWR(h.id))?"Никого не нашёл.":"Для этого ранга пока нет статистики — выбери другой."}</div>`}
     </div>
     ${rank===8?`<p class="note">Титан: OpenDota не отдаёт общую статистику по этому рангу, поэтому она собирается из рейтинговых матчей игроков с рангом Титан (про и полупро) и накапливается с каждым обновлением.</p>`:""}
-    ${rank===PRO?`<p class="note">Про-сцена — ${T.pro && T.pro.n >= 30 ? `все матчи премиум- и профессиональных турниров патча ${esc(T.pro.patch)} (${T.pro.n} матчей), как на d2pt` : "турнирные матчи профессиональных команд за последнее время (OpenDota)"}. Матчей там намного меньше, чем в пабах, поэтому у редких героев цифры прыгают. «Банят» — в каком проценте про-матчей героя забанили.</p>`:""}
+    ${rank===PRO?`<p class="note">Про-сцена — ${T.pro && T.pro.an ? (t1only
+        ? `только Tier 1 турниры за последние ${T.pro.days} дней: ${T.pro.n} матчей (${T.pro.lg.map(x=>esc(x[0])+" — "+x[1]).join(", ") || "собираются"})`
+        : `все про-турниры (Tier 1 и Tier 2) за последние ${T.pro.days} дней: ${T.pro.an} матчей`)
+      : "турнирные матчи профессиональных команд за последнее время (OpenDota)"}. Матчей там намного меньше, чем в пабах, поэтому у редких героев цифры прыгают. «Банят» — в каком проценте про-матчей героя забанили.</p>`:""}
     <p class="note">Винрейт — по всем играм героя в выбранном ранге за последнее время (OpenDota), он не делится по позициям. Позиции — где героя обычно играют. «Берут» — в каком проценте матчей герой есть хотя бы в одной команде.</p>`;
   bindRank("rk", metaPage);
+  const t1 = $("#t1"); if (t1) t1.onclick = e => { const c = e.target.closest(".chip"); if (!c) return; t1only = c.dataset.t === "1"; store.set("t1", t1only); totCache = {}; metaPage(); };
   $("#mp").onclick = e => { const c = e.target.closest(".chip"); if (!c) return; st.mpos = +c.dataset.p; metaPage(); };
   document.querySelectorAll(".t th[data-s]").forEach(th => th.onclick = () => { st.msort = th.dataset.s === st.msort ? "score" : th.dataset.s; metaPage(); });
   const mq = $("#mq"); mq.oninput = e => { st.mq = e.target.value; const pos = mq.selectionStart; metaPage(); const n = $("#mq"); n.focus(); n.setSelectionRange(pos,pos); };
