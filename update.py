@@ -375,6 +375,27 @@ def collect_skills(st, static, pub_cand=()):
         if hit:
             extra.append(mid)
             for hid in heroes: need[hid] = max(0, need.get(hid, 0) - 1)
+    # мало свежих кандидатов — листаем публичные матчи высоких рангов дальше в прошлое
+    pages = 0
+    while len(extra) < SKILL_RARE and pages < 8 and any(v > 0 for v in need.values()):
+        back = sk.get("back") or 0
+        url = OD + "publicMatches?min_rank=60" + (f"&less_than_match_id={back}" if back else "")
+        try:
+            rows = get_json(url); calls += 1; pages += 1
+        except Exception as e:
+            print("publicMatches back:", e); break
+        if not rows: sk["back"] = 0; break
+        for r in rows:
+            mid = r.get("match_id") or 0
+            if mid in seen or mid in take or mid in extra or (r.get("duration") or 0) < 900: continue
+            heroes = team(r.get("radiant_team")) + team(r.get("dire_team"))
+            if len(heroes) != 10: continue
+            if any(need.get(hid, 0) > 0 for hid in heroes):
+                extra.append(mid)
+                for hid in heroes: need[hid] = max(0, need.get(hid, 0) - 1)
+                if len(extra) >= SKILL_RARE: break
+        sk["back"] = min(r.get("match_id") or 0 for r in rows)
+        time.sleep(1.1)
     take += extra
     got = 0
     for mid in take:
