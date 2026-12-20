@@ -116,12 +116,26 @@ def subst(text, attrs, zero_unknown=False):
     return s
 
 
+def letter_patch(base):
+    """dotaconstants знает только большие патчи (7.42); буквенный (7.42a) берём у Valve."""
+    try:
+        lst = get_json("https://www.dota2.com/datafeed/patchnoteslist?language=english")
+        names = [p.get("patch_name") or p.get("patch_number") or "" for p in lst.get("patches", [])]
+        names = [n for n in names if re.fullmatch(r"\d+\.\d+[a-z]?", n) and n.rstrip("abcdefghijklmnopqrstuvwxyz") == base]
+        if names:
+            return max(names, key=lambda n: (len(n), n))
+    except Exception as e:
+        print("  буквенный патч не узнал:", e)
+    return base
+
+
 def build_static():
     heroes = get_json(CONST + "heroes.json")
     hab = get_json(CONST + "hero_abilities.json")
     abil = get_json(CONST + "abilities.json")
     items = get_json(CONST + "items.json")
     patch = get_json(CONST + "patch.json")[-1]["name"]
+    patch = letter_patch(patch)
     loc_ab = parse_kv(get(LOC + "abilities_russian.txt"))
     loc_d = parse_kv(get(LOC + "dota_russian.txt"))
     aghs = {a["hero_name"]: a for a in get_json(CONST + "aghs_desc.json")}
