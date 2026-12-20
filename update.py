@@ -242,8 +242,8 @@ def team(v):
     return []
 
 
-TITAN_CHECK = int(os.environ.get("TITAN_CHECK", "40"))     # сколько игроков проверить на ранг за запуск
-TITAN_PLAYERS = int(os.environ.get("TITAN_PLAYERS", "45")) # у скольких Титанов взять матчи за запуск
+TITAN_CHECK = int(os.environ.get("TITAN_CHECK", "100"))     # сколько игроков проверить на ранг за запуск
+TITAN_PLAYERS = int(os.environ.get("TITAN_PLAYERS", "60")) # у скольких Титанов взять матчи за запуск
 
 
 def collect_titan(st):
