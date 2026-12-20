@@ -826,6 +826,24 @@ def build_teams():
                                "g": x.get("games_played") or 0})
         except Exception as e:
             print("team players", t["team_id"], e)
+        if len(roster) < 5:      # OpenDota не отметил текущих игроков — берём пятёрку из последнего матча команды
+            try:
+                ms = get_json(OD + f"teams/{t['team_id']}/matches")
+                ms.sort(key=lambda m: -(m.get("start_time") or 0))
+                if ms:
+                    m = get_json(OD + f"matches/{ms[0]['match_id']}")
+                    rad = m.get("radiant_team_id") == t["team_id"]
+                    five = [p for p in m.get("players") or [] if (p.get("player_slot", 0) < 128) == rad]
+                    if len(five) == 5:
+                        roster = []
+                        for x in five:
+                            pp = pros.get(x.get("account_id")) or {}
+                            roster.append({"name": pp.get("name") or x.get("name") or x.get("personaname") or "?",
+                                           "id": x.get("account_id"), "cc": (pp.get("country_code") or "").upper(),
+                                           "role": pp.get("fantasy_role") or 0, "g": 0})
+                time.sleep(1.1)
+            except Exception as e:
+                print("team last match", t["team_id"], e)
         out.append({"r": i + 1, "id": t["team_id"], "name": t["name"], "tag": t.get("tag") or "",
                     "logo": t.get("logo_url") or "", "rating": round(t.get("rating") or 0),
                     "w": t.get("wins") or 0, "l": t.get("losses") or 0, "last": t.get("last_match_time") or 0,
