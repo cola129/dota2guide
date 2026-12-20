@@ -407,7 +407,7 @@ function skillBlock(h){
 }
 function countersBlock(h){
   if (!T || !T.adv[h.id]) return `<p class="note">Контрпики появятся после автообновления.</p>`;
-  const rows = Object.entries(T.adv[h.id]).filter(([b,[v,g]]) => HID[b] && g >= 80);
+  const rows = Object.entries(T.adv[h.id]).filter(([b,[v,g]]) => HID[b] && g >= 25);
   if (rows.length < 6) return `<p class="note">Пока мало матчей с этим героем — контрпики наберутся за 1–2 дня автообновлений.</p>`;
   const weak = rows.slice().sort((x,y)=>x[1][0]-y[1][0]).slice(0,7);
   const strong = rows.slice().sort((x,y)=>y[1][0]-x[1][0]).slice(0,7);
@@ -416,7 +416,7 @@ function countersBlock(h){
   return `<div class="cols" style="gap:10px">
     <div><h4 class="note" style="margin:0 0 6px">Его контрят</h4><div class="mlist">${weak.map(x=>row(x,true)).join("")}</div></div>
     <div><h4 class="note" style="margin:0 0 6px">Он силён против</h4><div class="mlist">${strong.map(x=>row(x,false)).join("")}</div></div>
-  </div><p class="note">Цифра — насколько чаще выигрывает тот, кто сильнее в паре, по сравнению с обычным. Учтено, что одни герои просто сильнее других.</p>`;
+  </div><p class="note">Цифра — насколько чаще выигрывает тот, кто сильнее в паре, по сравнению с обычным. Учтено, что одни герои просто сильнее других, а у пар с малым числом игр цифра уменьшена.</p>`;
 }
 function abBlock(a){
   const meta = [];

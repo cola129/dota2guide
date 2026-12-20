@@ -326,10 +326,12 @@ def collect_titan(st):
     return calls
 
 
-SKILL_MATCHES = int(os.environ.get("SKILL_MATCHES", "30"))  # матчей с порядком прокачки за запуск
+SKILL_MATCHES = int(os.environ.get("SKILL_MATCHES", "25"))  # про- и титановских матчей с прокачкой за запуск
+SKILL_RARE = int(os.environ.get("SKILL_RARE", "45"))        # + матчей с героями, у которых мало сборок
+SKILL_TARGET = 25                                           # сколько сборок героя считаем достаточным
 
 
-def collect_skills(st, static):
+def collect_skills(st, static, pub_cand=()):
     """Порядок прокачки и таланты: из про-матчей и матчей Титанов (в каждом — 10 героев).
     ability_upgrades_arr есть в /matches даже у неразобранных матчей."""
     sk = st.setdefault("sk", {"seen": [], "q": [], "h": {}})
@@ -363,6 +365,17 @@ def collect_skills(st, static):
     while len(take) < SKILL_MATCHES and (pro_q or tit_q):
         if pro_q: take.append(pro_q.pop(0))
         if tit_q and len(take) < SKILL_MATCHES: take.append(tit_q.pop(0))
+    # добор: матчи из публичного потока с героями, у которых мало сборок (сначала самые высокие ранги)
+    need = {h["id"]: max(0, SKILL_TARGET - (sk["h"].get(str(h["id"]), {}).get("n") or 0)) for h in static["heroes"]}
+    extra = []
+    for rk, mid, heroes in sorted(pub_cand, key=lambda x: -x[0]):
+        if len(extra) >= SKILL_RARE or rk < 50: break
+        if mid in seen or mid in take: continue
+        hit = [hid for hid in heroes if need.get(hid, 0) > 0]
+        if hit:
+            extra.append(mid)
+            for hid in heroes: need[hid] = max(0, need.get(hid, 0) - 1)
+    take += extra
     got = 0
     for mid in take:
         seen.add(mid)
@@ -389,7 +402,8 @@ def collect_skills(st, static):
         time.sleep(1.1)
     sk["q"] = (pro_q + tit_q)[:300]
     sk["seen"] = sorted(seen)[-3000:]
-    print(f"skills: матчей {len(take)}, сборок героев {got}")
+    few = sum(1 for h in static["heroes"] if (sk["h"].get(str(h["id"]), {}).get("n") or 0) < 3)
+    print(f"skills: матчей {len(take)} (из них добор редких {len(extra)}), сборок героев {got}, героев без данных {few}")
     return calls
 
 
@@ -443,6 +457,7 @@ def build_stats(static):
     st["n"] = round(st["n"] * DECAY, 1)
 
     prev_last = st.get("last_id", 0); newest = prev_last; less = None; got = 0
+    pub_cand = []      # (ранг, match_id, герои) — для добора прокачки редких героев
     for page in range(PAGES):
         url = OD + "publicMatches" + (f"?less_than_match_id={less}" if less else "")
         try:
@@ -462,6 +477,7 @@ def build_stats(static):
             if (r.get("duration") or 0) < 900:      # меньше 15 минут — скорее всего ливер
                 continue
             rw = bool(r["radiant_win"]); got += 1
+            pub_cand.append((r.get("avg_rank_tier") or 0, mid, rad + dire))
             for side, win in ((rad, rw), (dire, not rw)):
                 for hid in side:
                     v = st["h"].setdefault(str(hid), [0, 0]); v[0] += 1; v[1] += 1 if win else 0
@@ -492,7 +508,7 @@ def build_stats(static):
 
     # 2в) Порядок прокачки и таланты
     try:
-        calls += collect_skills(st, static)
+        calls += collect_skills(st, static, pub_cand)
     except Exception as e:
         print("skills error:", e)
 
@@ -531,12 +547,12 @@ def build_stats(static):
         base[k] = w / g if g else 0.5
     adv = {}   # adv[a][b] = насколько a выигрывает чаще против b, чем обычно (в п.п.)
     for k, (g, w) in st["m"].items():
-        if g < 30: continue
+        if g < 25: continue
         x, y = k.split(",")
         wr_x = w / g
         # поправка на силу обоих героев
         dx = (wr_x - base.get(x, .5)) - ((1 - wr_x) - base.get(y, .5))
-        dx = dx / 2 * 100
+        dx = dx / 2 * 100 * g / (g + 60)       # мало игр в паре — цифра ужимается к нулю
         adv.setdefault(x, {})[y] = [round(dx, 2), int(g)]
         adv.setdefault(y, {})[x] = [round(-dx, 2), int(g)]
     out = {"at": int(time.time()), "matches": int(st["n"]), "heroes": brackets,
