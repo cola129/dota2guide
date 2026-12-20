@@ -178,7 +178,8 @@ footer{border-top:1px solid var(--line);color:var(--mut);font-size:13px;padding:
 .tn{font-weight:700}
 .team small{color:var(--mut)}
 .roster{display:flex;flex-wrap:wrap;gap:5px}
-.pl{border:1px solid var(--line);border-radius:7px;padding:3px 8px;font-size:13px}
+.pl{border:1px solid var(--line);border-radius:7px;padding:3px 8px;font-size:13px;display:inline-flex;align-items:center;gap:5px}
+.pp{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:5px;background:#3a2f12;color:var(--gold);font-size:12px}
 .mon{margin:18px 0 8px;text-transform:capitalize}
 .ev{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:12px 14px;margin-bottom:8px}
 .ev.past{opacity:.6}
@@ -493,9 +494,9 @@ async function proPage(){
           <div class="th"><b class="rk">#${t.r}</b>
             ${t.logo ? `<img class="tlogo" loading="lazy" src="${esc(t.logo)}" alt="" onerror="this.remove()">` : ""}
             <div><div class="tn">${esc(t.name)}</div><small>рейтинг ${t.rating} · ${t.w}–${t.l}</small></div></div>
-          <div class="roster">${t.pl.length ? t.pl.slice(0,5).map(p => `<span class="pl">${flag(p.cc)} ${esc(p.name)}${ROLE[p.role] ? ` <small>${ROLE[p.role]}</small>` : ""}</span>`).join("") : `<small class="note">Состав неизвестен</small>`}</div>
+          <div class="roster">${t.pl.length ? t.pl.slice(0,5).map(p => `<span class="pl">${p.pos ? `<b class="pp" title="${POSN[p.pos]}">${p.pos}</b>` : ""}${flag(p.cc)} ${esc(p.name)}</span>`).join("") : `<small class="note">Состав неизвестен</small>`}</div>
         </div>`).join("")}</div>
-      <p class="note">Рейтинг — Эло про-команд OpenDota по результатам официальных матчей; в списке только команды, игравшие последние 60 дней. Составы — текущие игроки команды по данным OpenDota${PROD.tm.at ? `, обновлено ${new Date(PROD.tm.at*1000).toLocaleDateString("ru-RU",{day:"numeric",month:"long"})}` : ""}. Рейтинг может отличаться от рейтингов Liquipedia и ESL.</p>`
+      <p class="note">Рейтинг — Эло про-команд OpenDota по результатам официальных матчей; в списке только команды, игравшие последние 60 дней. Составы — пятёрка из последнего официального матча; цифра — позиция игрока (1 керри … 5 саппорт) по линии и золоту в последних 3 матчах${PROD.tm.at ? `, обновлено ${new Date(PROD.tm.at*1000).toLocaleDateString("ru-RU",{day:"numeric",month:"long"})}` : ""}. Рейтинг может отличаться от рейтингов Liquipedia и ESL.</p>`
       : `<div class="empty">Рейтинг команд появится после ближайшего автообновления.</div>`;
   } else {
     const today = new Date().toISOString().slice(0,10);

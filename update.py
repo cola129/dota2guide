@@ -814,36 +814,35 @@ def build_teams():
         print("teams proPlayers:", e)
     out = []
     for i, t in enumerate(act[:TEAMS_TOP]):
+        # состав и позиции — по последним 3 официальным матчам: пятёрка из последнего, позиция — чаще всего
         roster = []
         try:
-            pl = get_json(OD + f"teams/{t['team_id']}/players")
-            cur = [x for x in pl if x.get("is_current_team_member")]
-            cur.sort(key=lambda x: -(x.get("games_played") or 0))
-            for x in cur[:7]:
-                pp = pros.get(x.get("account_id")) or {}
-                roster.append({"name": pp.get("name") or x.get("name") or "?", "id": x.get("account_id"),
-                               "cc": (pp.get("country_code") or "").upper(), "role": pp.get("fantasy_role") or 0,
-                               "g": x.get("games_played") or 0})
-        except Exception as e:
-            print("team players", t["team_id"], e)
-        if len(roster) < 5:      # OpenDota не отметил текущих игроков — берём пятёрку из последнего матча команды
-            try:
-                ms = get_json(OD + f"teams/{t['team_id']}/matches")
-                ms.sort(key=lambda m: -(m.get("start_time") or 0))
-                if ms:
-                    m = get_json(OD + f"matches/{ms[0]['match_id']}")
-                    rad = m.get("radiant_team_id") == t["team_id"]
-                    five = [p for p in m.get("players") or [] if (p.get("player_slot", 0) < 128) == rad]
-                    if len(five) == 5:
-                        roster = []
-                        for x in five:
-                            pp = pros.get(x.get("account_id")) or {}
-                            roster.append({"name": pp.get("name") or x.get("name") or x.get("personaname") or "?",
-                                           "id": x.get("account_id"), "cc": (pp.get("country_code") or "").upper(),
-                                           "role": pp.get("fantasy_role") or 0, "g": 0})
+            ms = get_json(OD + f"teams/{t['team_id']}/matches")
+            ms.sort(key=lambda m: -(m.get("start_time") or 0))
+            votes, five = {}, []
+            for k, mm in enumerate(ms[:3]):
+                try:
+                    m = get_json(OD + f"matches/{mm['match_id']}")
+                except Exception as e:
+                    print("team match", mm.get("match_id"), e); continue
+                rad = m.get("radiant_team_id") == t["team_id"]
+                side = [p for p in m.get("players") or [] if (p.get("player_slot", 0) < 128) == rad]
+                pos = team_positions(m.get("players") or [], rad)
+                for p in side:
+                    a = p.get("account_id")
+                    if a and pos.get(p.get("hero_id")):
+                        v = votes.setdefault(a, {}); v[pos[p["hero_id"]]] = v.get(pos[p["hero_id"]], 0) + 1
+                if not five and len(side) == 5: five = side
                 time.sleep(1.1)
-            except Exception as e:
-                print("team last match", t["team_id"], e)
+            for x in five:
+                a = x.get("account_id"); pp = pros.get(a) or {}
+                v = votes.get(a) or {}
+                roster.append({"name": pp.get("name") or x.get("name") or x.get("personaname") or "?", "id": a,
+                               "cc": (pp.get("country_code") or "").upper(), "role": pp.get("fantasy_role") or 0,
+                               "pos": max(v, key=v.get) if v else 0})
+            roster.sort(key=lambda r: r["pos"] or 9)
+        except Exception as e:
+            print("team roster", t["team_id"], e)
         out.append({"r": i + 1, "id": t["team_id"], "name": t["name"], "tag": t.get("tag") or "",
                     "logo": t.get("logo_url") or "", "rating": round(t.get("rating") or 0),
                     "w": t.get("wins") or 0, "l": t.get("losses") or 0, "last": t.get("last_match_time") or 0,
