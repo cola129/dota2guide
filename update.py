@@ -459,8 +459,13 @@ def build_stats(static):
     calls = 0
 
     # 1) Винрейты по рангам
-    hs = get_json(OD + "heroStats"); calls += 1
+    try:
+        hs = get_json(OD + "heroStats"); calls += 1
+    except Exception as e:      # OpenDota иногда отвечает 5xx — берём винрейты из прошлого обновления
+        print("heroStats error, оставляю прошлые винрейты:", e); hs = []
     brackets = {}
+    if not hs:
+        brackets = load(os.path.join(DOCS, "stats.json"), {}).get("heroes", {})
     for h in hs:
         row = []
         for b in range(1, 9):
