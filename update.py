@@ -1,0 +1,347 @@
+#!/usr/bin/env python3
+"""DotaGuide: собирает данные для сайта.
+
+static  — герои, способности (русский текст из файлов игры), предметы.
+          Источники: odota/dotaconstants и локализация игры (dotabuff/d2vpkr).
+stats   — винрейты по рангам, контрпики и популярные предметы с OpenDota.
+
+Запуск: python update.py [static|stats|all]   (по умолчанию all)
+"""
+import json, os, re, sys, time, html, urllib.request, urllib.error
+
+ROOT = os.path.dirname(os.path.abspath(__file__))
+DOCS = os.path.join(ROOT, "docs", "data")
+STATE = os.path.join(ROOT, "state")
+CONST = "https://raw.githubusercontent.com/odota/dotaconstants/master/build/"
+LOC = "https://raw.githubusercontent.com/dotabuff/d2vpkr/master/dota/resource/localization/"
+OD = "https://api.opendota.com/api/"
+UA = {"User-Agent": "dotaguide (github.com/cola129/dota2guide)"}
+
+# Основные позиции героев (1 — керри, 2 — мид, 3 — оффлейн, 4 — полусаппорт, 5 — саппорт).
+POS = {
+ "antimage":[1],"axe":[3],"bane":[5,4],"bloodseeker":[1,3],"crystal_maiden":[5,4],"drow_ranger":[1],
+ "earthshaker":[4,3,5],"juggernaut":[1],"mirana":[4,2],"morphling":[1,2],"nevermore":[2,1],"phantom_lancer":[1],
+ "puck":[2],"pudge":[4,3,2],"razor":[3,1,2],"sand_king":[3,4],"storm_spirit":[2],"sven":[1],"tiny":[4,2,1],
+ "vengefulspirit":[5,4],"windrunner":[2,4,3],"zuus":[2,4],"kunkka":[2,3],"lina":[2,1,4],"lion":[5,4],
+ "shadow_shaman":[5,4],"slardar":[3,1],"tidehunter":[3],"witch_doctor":[5],"lich":[5],"riki":[4,1],"enigma":[3,4],
+ "tinker":[2,4],"sniper":[2,1],"necrolyte":[3,2],"warlock":[5],"beastmaster":[3],"queenofpain":[2],
+ "venomancer":[4,5,3],"faceless_void":[1],"skeleton_king":[1],"death_prophet":[2,3],"phantom_assassin":[1],
+ "pugna":[2,4],"templar_assassin":[2,1],"viper":[2,3],"luna":[1],"dragon_knight":[2,3,1],"dazzle":[5,4],
+ "rattletrap":[4,5],"leshrac":[2,3],"furion":[4,1,3],"life_stealer":[1],"dark_seer":[3],"clinkz":[4,1,2],
+ "omniknight":[5,4],"enchantress":[4,5],"huskar":[2,1],"night_stalker":[3],"broodmother":[3,2],"bounty_hunter":[4],
+ "weaver":[4,1],"jakiro":[5,4],"batrider":[3,4,2],"chen":[5],"spectre":[1],"ancient_apparition":[5],
+ "doom_bringer":[3],"ursa":[1],"spirit_breaker":[4,3],"gyrocopter":[1,4],"alchemist":[1],"invoker":[2],
+ "silencer":[5,4],"obsidian_destroyer":[2,1],"lycan":[1,3],"brewmaster":[3],"shadow_demon":[5,4],"lone_druid":[1],
+ "chaos_knight":[1,3],"meepo":[2,1],"treant":[5,4],"ogre_magi":[5,4],"undying":[5,4],"rubick":[4,5],
+ "disruptor":[5,4],"nyx_assassin":[4],"naga_siren":[1,5],"keeper_of_the_light":[5,4],"wisp":[5],"visage":[2,3],
+ "slark":[1],"medusa":[1,2],"troll_warlord":[1],"centaur":[3],"magnataur":[3,2,4],"shredder":[3,2],
+ "bristleback":[3,1],"tusk":[4],"skywrath_mage":[4,5],"abaddon":[3,5,1],"elder_titan":[5,4],"legion_commander":[3],
+ "techies":[4,5],"ember_spirit":[2],"earth_spirit":[4],"abyssal_underlord":[3],"terrorblade":[1],"phoenix":[4,5],
+ "oracle":[5],"winter_wyvern":[5,4],"arc_warden":[2,1],"monkey_king":[1,2,4],"dark_willow":[4,5],
+ "pangolier":[2,3,4],"grimstroke":[5,4],"hoodwink":[4],"void_spirit":[2],"snapfire":[4,5],"mars":[3],
+ "ringmaster":[5,4],"dawnbreaker":[3,5],"marci":[4,1],"primal_beast":[3,2],"muerta":[1,2],"kez":[1,2],
+ "bex":[4,5],"largo":[5,4],
+}
+ROLE_RU = {"Carry":"Керри","Support":"Поддержка","Nuker":"Урон","Disabler":"Контроль","Jungler":"Лесник",
+ "Durable":"Живучий","Escape":"Побег","Pusher":"Пуш","Initiator":"Инициатор"}
+ATTR = {"str":"str","agi":"agi","int":"int","all":"all"}
+# Предметы, которые не показываем в сборках середины и конца игры
+SKIP_LATE = {"tpscroll","ward_observer","ward_sentry","ward_dispenser","smoke_of_deceit","dust","tango","flask",
+ "clarity","enchanted_mango","faerie_fire","blood_grenade","famango","great_famango","greater_famango","cheese",
+ "aegis","refresher_shard","bottle"}
+
+
+def get(url, tries=4, binary=False):
+    for i in range(tries):
+        try:
+            req = urllib.request.Request(url, headers=UA)
+            with urllib.request.urlopen(req, timeout=60) as r:
+                b = r.read()
+                return b if binary else b.decode("utf-8-sig")
+        except urllib.error.HTTPError as e:
+            if e.code == 429:
+                time.sleep(15 * (i + 1)); continue
+            if e.code >= 500 and i < tries - 1:
+                time.sleep(5 * (i + 1)); continue
+            raise
+        except Exception:
+            if i == tries - 1: raise
+            time.sleep(5 * (i + 1))
+
+
+def get_json(url, **kw):
+    return json.loads(get(url, **kw))
+
+
+def parse_kv(text):
+    out = {}
+    for m in re.finditer(r'"([^"\n]+)"[ \t]+"((?:[^"\\\n]|\\.)*)"', text):
+        out[m.group(1).lower()] = m.group(2).replace('\\"', '"').replace("\\n", "\n")
+    return out
+
+
+def clean(s):
+    s = re.sub(r"<br\s*/?>", "\n", s, flags=re.I)
+    s = re.sub(r"<h1>(.*?)</h1>", r"\1. ", s, flags=re.I)
+    s = re.sub(r"<[^>]+>", "", s)
+    s = html.unescape(s)
+    return re.sub(r"[ \t]+", " ", s).strip()
+
+
+def fmt_val(v):
+    if isinstance(v, list):
+        vals = [str(x) for x in v]
+        return vals[0] if len(set(vals)) == 1 else " / ".join(vals)
+    return str(v)
+
+
+def subst(text, attrs, zero_unknown=False):
+    """Подставляет числа вида %damage% из данных способности. Неизвестные помечает «?»."""
+    def rep(m):
+        k = m.group(1).lower()
+        if k == "":
+            return "%"
+        v = attrs.get(k)
+        if v is None or (zero_unknown and not re.search(r"[1-9]", fmt_val(v))):
+            return "?"
+        return fmt_val(v).replace("%", "")
+    s = re.sub(r"%([a-zA-Z0-9_]*)%", rep, text)
+    s = re.sub(r"\{s:[^}]+\}", "?", s)
+    s = re.sub(r"\s*\?\s*(сек\.|ед\.)?", lambda m: " ?" + (" " + m.group(1) if m.group(1) else ""), s)
+    s = s.replace("? ?", "?")
+    if "?" in s:   # убираем предложения с неизвестными числами
+        parts = re.split(r"(?<=[.!])\s+", s)
+        keep = [x for x in parts if "?" not in x]
+        s = " ".join(keep) if keep else s
+    return s
+
+
+def build_static():
+    heroes = get_json(CONST + "heroes.json")
+    hab = get_json(CONST + "hero_abilities.json")
+    abil = get_json(CONST + "abilities.json")
+    items = get_json(CONST + "items.json")
+    patch = get_json(CONST + "patch.json")[-1]["name"]
+    loc_ab = parse_kv(get(LOC + "abilities_russian.txt"))
+    loc_d = parse_kv(get(LOC + "dota_russian.txt"))
+    aghs = {a["hero_name"]: a for a in get_json(CONST + "aghs_desc.json")}
+
+    out_h = []
+    for h in heroes.values():
+        npc = h["name"]; short = npc.replace("npc_dota_hero_", "")
+        abilities = []
+        for ab in hab.get(npc, {}).get("abilities", []):
+            a = abil.get(ab)
+            if not a or not a.get("dname") or "hidden" in ab or "empty" in ab or ab == "generic_hidden":
+                continue
+            beh = a.get("behavior") or []
+            if (beh == "Hidden" or (isinstance(beh, list) and "Hidden" in beh)) and not a.get("is_innate"):
+                continue
+            key = "dota_tooltip_ability_" + ab
+            desc = loc_ab.get(key + "_description")
+            if not desc:
+                continue
+            attrs = {x["key"].lower(): x["value"] for x in a.get("attrib", []) if "key" in x}
+            rows = []
+            for x in a.get("attrib", []):
+                if x.get("generated") and x["key"] not in ("abilitycastrange",):
+                    continue
+                hdr = loc_ab.get(key + "_" + x["key"].lower()) or x.get("header") or ""
+                hdr = re.sub(r"^[%+$\-\s]+", "", clean(hdr)).rstrip(":")
+                val = fmt_val(x["value"])
+                if not hdr or not re.search(r"[1-9]", val):
+                    continue
+                if x["key"] == "abilitycastrange":
+                    hdr = "Дальность"
+                rows.append([hdr[:1].upper() + hdr[1:].lower(), val])
+            d_ru = clean(subst(desc, attrs))
+            if "?" in d_ru: d_ru = re.sub(r"\s*\?\s*", " ", d_ru)
+            item = {
+                "k": ab, "n": a["dname"], "d": d_ru, "r": rows[:7],
+                "cd": fmt_val(a["cd"]) if a.get("cd") else "", "mc": fmt_val(a["mc"]) if a.get("mc") else "",
+                "dt": {"Magical": "Магический", "Physical": "Физический", "Pure": "Чистый"}.get(fmt_val(a.get("dmg_type") or "").split(" / ")[0], ""),
+                "bkb": {"Yes": "да", "No": "нет"}.get(fmt_val(a.get("bkbpierce") or "").split(" / ")[0], ""),
+            }
+            if a.get("is_innate"): item["inn"] = 1
+            if isinstance(beh, str) and beh == "Passive" or (isinstance(beh, list) and "Passive" in beh): item["pas"] = 1
+            ag = aghs.get(npc, {})
+            for lk, ik, en_name, en_desc in (("_scepter_description", "sc", "scepter_skill_name", "scepter_desc"),
+                                              ("_shard_description", "sh", "shard_skill_name", "shard_desc")):
+                txt = loc_ab.get(key + lk)
+                if not txt: continue
+                ru = clean(subst(txt, attrs, zero_unknown=True))
+                full = clean(re.sub(r"%[a-zA-Z0-9_]*%|\{s:[^}]+\}", "?", txt))
+                if "?" in ru or ru.count(".") < full.count(".") and "?" in clean(subst(txt, attrs, True).replace("?", "?")):
+                    pass
+                missing = "?" in ru or len(ru) < len(full) * 0.6
+                if missing and ag.get(en_name) == a["dname"] and ag.get(en_desc):
+                    ru = ag[en_desc].strip()
+                elif "?" in ru:
+                    ru = re.sub(r"\s*\?\s*%?", " ", ru).strip()
+                item[ik] = ru[:1].upper() + ru[1:]
+            abilities.append(item)
+        hype = clean(loc_d.get(npc + "_hype", ""))
+        out_h.append({
+            "id": h["id"], "k": short, "n": h["localized_name"], "a": ATTR.get(h["primary_attr"], "all"),
+            "atk": "Ближний бой" if h["attack_type"] == "Melee" else "Дальний бой",
+            "roles": [ROLE_RU.get(r, r) for r in h["roles"]],
+            "pos": POS.get(short) or ([1] if "Carry" in h["roles"] else [5, 4] if "Support" in h["roles"] else [3]),
+            "hype": hype, "al": h.get("aliases") or [],
+            "st": [h["base_str"], h["str_gain"], h["base_agi"], h["agi_gain"], h["base_int"], h["int_gain"]],
+            "ms": h["move_speed"], "ar": round(h["base_armor"], 1), "rng": h["attack_range"],
+            "hp": h["base_health"], "ab": abilities,
+        })
+    out_h.sort(key=lambda x: x["n"])
+
+    out_i = {}
+    for k, it in items.items():
+        if not it.get("id") or k.startswith("recipe_"):
+            continue
+        out_i[str(it["id"])] = {"k": k, "n": it.get("dname") or k, "c": it.get("cost") or 0}
+    data = {"patch": patch, "heroes": out_h, "items": out_i}
+    os.makedirs(DOCS, exist_ok=True)
+    with open(os.path.join(DOCS, "static.json"), "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
+    print(f"static: {len(out_h)} героев, {sum(len(h['ab']) for h in out_h)} способностей, патч {patch}")
+    return data
+
+
+# ---------- статистика ----------
+DECAY = 0.96          # каждый запуск старые матчи весят чуть меньше (полураспад ≈ 4 дня при 4 запусках в день)
+PAGES = int(os.environ.get("PAGES", "180"))      # страниц по 100 публичных матчей за запуск
+ITEM_HEROES = int(os.environ.get("ITEM_HEROES", "32"))
+
+
+def load(path, default):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return default
+
+
+def team(v):
+    if isinstance(v, list):
+        return [int(x) for x in v]
+    if isinstance(v, str) and v:
+        return [int(x) for x in v.split(",") if x.strip()]
+    return []
+
+
+def build_stats(static):
+    os.makedirs(STATE, exist_ok=True)
+    st_path = os.path.join(STATE, "matchups.json")
+    st = load(st_path, {"last_id": 0, "n": 0, "h": {}, "m": {}, "items": {}, "item_cursor": 0})
+    calls = 0
+
+    # 1) Винрейты по рангам
+    hs = get_json(OD + "heroStats"); calls += 1
+    brackets = {}
+    for h in hs:
+        row = []
+        for b in range(1, 9):
+            row.append([h.get(f"{b}_pick") or 0, h.get(f"{b}_win") or 0])
+        brackets[str(h["id"])] = {"b": row, "pp": h.get("pro_pick") or 0, "pw": h.get("pro_win") or 0,
+                                  "pb": h.get("pro_ban") or 0}
+
+    # 2) Публичные матчи → кто против кого
+    for k in st["h"]:
+        st["h"][k] = [round(x * DECAY, 2) for x in st["h"][k]]
+    for k in list(st["m"]):
+        g, w = st["m"][k]; g *= DECAY; w *= DECAY
+        if g < 0.5: del st["m"][k]
+        else: st["m"][k] = [round(g, 2), round(w, 2)]
+    st["n"] = round(st["n"] * DECAY, 1)
+
+    prev_last = st.get("last_id", 0); newest = prev_last; less = None; got = 0
+    for page in range(PAGES):
+        url = OD + "publicMatches" + (f"?less_than_match_id={less}" if less else "")
+        try:
+            rows = get_json(url); calls += 1
+        except Exception as e:
+            print("publicMatches error:", e); break
+        if not rows: break
+        stop = False
+        for r in rows:
+            mid = r.get("match_id") or 0
+            newest = max(newest, mid)
+            if mid <= prev_last:
+                stop = True; continue
+            rad, dire = team(r.get("radiant_team")), team(r.get("dire_team"))
+            if len(rad) != 5 or len(dire) != 5 or r.get("radiant_win") is None:
+                continue
+            if (r.get("duration") or 0) < 900:      # меньше 15 минут — скорее всего ливер
+                continue
+            rw = bool(r["radiant_win"]); got += 1
+            for side, win in ((rad, rw), (dire, not rw)):
+                for hid in side:
+                    v = st["h"].setdefault(str(hid), [0, 0]); v[0] += 1; v[1] += 1 if win else 0
+            for a in rad:
+                for b in dire:
+                    x, y = (a, b) if a < b else (b, a)
+                    k = f"{x},{y}"; v = st["m"].setdefault(k, [0, 0]); v[0] += 1
+                    a_won = rw
+                    if (x == a and a_won) or (x == b and not a_won):
+                        v[1] += 1
+        less = min(r.get("match_id") or less for r in rows)
+        if stop: break
+        time.sleep(1.1)
+    st["last_id"] = newest; st["n"] = round(st["n"] + got, 1)
+    print(f"публичных матчей за запуск: {got}, всего (с затуханием): {st['n']}")
+
+    # 3) Популярные предметы — по кругу, часть героев за запуск
+    ids = [h["id"] for h in static["heroes"]]
+    items_map = static["items"]
+    cur = st.get("item_cursor", 0) % len(ids)
+    for i in range(ITEM_HEROES):
+        hid = ids[(cur + i) % len(ids)]
+        try:
+            ip = get_json(OD + f"heroes/{hid}/itemPopularity"); calls += 1
+        except Exception as e:
+            print("itemPopularity", hid, e); continue
+        rec = {}
+        for stage, key in (("start_game_items", "s"), ("early_game_items", "e"), ("mid_game_items", "m"), ("late_game_items", "l")):
+            d = ip.get(stage) or {}
+            lst = []
+            for iid, cnt in sorted(d.items(), key=lambda x: -x[1]):
+                it = items_map.get(str(iid))
+                if not it: continue
+                if key in ("m", "l") and (it["k"] in SKIP_LATE or it["c"] < 500): continue
+                if key == "e" and it["k"] in SKIP_LATE: continue
+                lst.append([int(iid), cnt])
+                if len(lst) >= (8 if key == "s" else 6): break
+            rec[key] = lst
+        st["items"][str(hid)] = rec
+        time.sleep(1.1)
+    st["item_cursor"] = (cur + ITEM_HEROES) % len(ids)
+
+    with open(st_path, "w", encoding="utf-8") as f:
+        json.dump(st, f, separators=(",", ":"))
+
+    # 4) Итог для сайта: преимущество героя против каждого врага
+    base = {}
+    for k, (g, w) in st["h"].items():
+        base[k] = w / g if g else 0.5
+    adv = {}   # adv[a][b] = насколько a выигрывает чаще против b, чем обычно (в п.п.)
+    for k, (g, w) in st["m"].items():
+        if g < 30: continue
+        x, y = k.split(",")
+        wr_x = w / g
+        # поправка на силу обоих героев
+        dx = (wr_x - base.get(x, .5)) - ((1 - wr_x) - base.get(y, .5))
+        dx = dx / 2 * 100
+        adv.setdefault(x, {})[y] = [round(dx, 2), int(g)]
+        adv.setdefault(y, {})[x] = [round(-dx, 2), int(g)]
+    out = {"at": int(time.time()), "matches": int(st["n"]), "heroes": brackets,
+           "pub": {k: [int(g), round(w / g * 100, 2) if g else 0] for k, (g, w) in st["h"].items()},
+           "adv": adv, "items": st["items"], "calls": calls}
+    with open(os.path.join(DOCS, "stats.json"), "w", encoding="utf-8") as f:
+        json.dump(out, f, ensure_ascii=False, separators=(",", ":"))
+    print(f"stats: запросов к OpenDota {calls}, пар героев с данными {sum(len(v) for v in adv.values())//2}")
+
+
+if __name__ == "__main__":
+    mode = sys.argv[1] if len(sys.argv) > 1 else "all"
+    static = build_static() if mode in ("static", "all") else load(os.path.join(DOCS, "static.json"), None)
+    if mode in ("stats", "all"):
+        build_stats(static)
