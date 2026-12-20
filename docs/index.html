@@ -177,7 +177,8 @@ footer{border-top:1px solid var(--line);color:var(--mut);font-size:13px;padding:
 
 <script>
 const CDN = "https://cdn.cloudflare.steamstatic.com/apps/dota2/images/dota_react/";
-const RANKS = ["Все ранги","Рекрут","Страж","Рыцарь","Герой","Легенда","Властелин","Божество","Титан"];
+const RANKS = ["Все ранги","Рекрут","Страж","Рыцарь","Герой","Легенда","Властелин","Божество","Титан","Про-сцена"];
+const PRO = 9;                // индекс «Про-сцены» в RANKS — матчи профессионалов
 const ATTRS = {str:["Сила","var(--str)"],agi:["Ловкость","var(--agi)"],int:["Интеллект","var(--int)"],all:["Универсал","var(--all)"]};
 const POSN = {1:"Керри",2:"Мид",3:"Оффлейн",4:"Полусаппорт",5:"Саппорт"};
 // Как героев называют в русском комьюнити — для поиска
@@ -190,7 +191,7 @@ const store = {
   set(k, v){ try{ localStorage.setItem("dg_"+k, JSON.stringify(v)); }catch(e){} }
 };
 let favs = new Set(store.get("favs", []));
-let rank = store.get("rank", 0);
+let rank = store.get("rank", 0); if (!(rank >= 0 && rank <= 9)) rank = 0;
 let st = {q:"", attr:"", pos:0, favOnly:false, mpos:0, msort:"score", mq:"", enemies:[], cpos:0, cq:""};
 
 const $ = s => document.querySelector(s);
@@ -225,7 +226,8 @@ function foot(){
 function heroWR(id, r = rank){
   const h = T && T.heroes[id]; if (!h) return null;
   let p = 0, w = 0;
-  if (r === 0) h.b.forEach(x => { p += x[0]; w += x[1]; });
+  if (r === PRO) { p = h.pp || 0; w = h.pw || 0; }
+  else if (r === 0) h.b.forEach(x => { p += x[0]; w += x[1]; });
   else { p = h.b[r-1][0]; w = h.b[r-1][1]; }
   return p ? {p, w, wr: w/p*100} : null;
 }
@@ -236,6 +238,7 @@ function totalPicks(r = rank){
   return totCache[r] = t;
 }
 function pickRate(id, r = rank){ const x = heroWR(id, r); const t = totalPicks(r); return x && t ? x.p / (t/10) * 100 : null; }
+function banRate(id){ const h = T && T.heroes[id]; const t = totalPicks(PRO); return h && t ? (h.pb || 0) / (t/10) * 100 : null; }
 function adv(a, b){ const x = T && T.adv[a] && T.adv[a][b]; return x ? x[0] : null; }
 
 // ---------- роутер ----------
@@ -252,7 +255,7 @@ function route(){
 addEventListener("hashchange", () => { route(); window.scrollTo(0, 0); });
 
 function rankSelect(id){
-  return `<select class="sel" id="${id}" aria-label="Ранг">${RANKS.map((n,i)=>`<option value="${i}"${i===rank?" selected":""}>${n}</option>`).join("")}</select>`;
+  return `<select class="sel" id="${id}" aria-label="Ранг">${RANKS.map((n,i)=>`<option value="${i}"${i===rank?" selected":""}>${n}${i && !totalPicks(i) ? " (нет данных)" : ""}</option>`).join("")}</select>`;
 }
 function bindRank(id, rerender){
   const el = $("#"+id); if (!el) return;
@@ -383,8 +386,13 @@ function metaPage(){
   if (!T){ $("#app").innerHTML = `<h1>Мета по позициям</h1><div class="empty">Статистика появится после первого автообновления (обычно в течение часа после запуска сайта).</div>`; return; }
   const rows = S.heroes.map(h => {
     const w = heroWR(h.id); if (!w) return null;
+    const pr = pickRate(h.id);
+    if (rank === PRO) {                               // у про мало матчей — тир по тому, как часто героя пикают или банят
+      const br = banRate(h.id) || 0;
+      return {h, wr: w.wr, pr, br, p: w.p, score: (pr || 0) + br + (w.w + 15) / (w.p + 30) * 10};
+    }
     const wr = (w.w + 25) / (w.p + 50) * 100;        // сглаживание для редких героев
-    return {h, wr: w.wr, pr: pickRate(h.id), p: w.p, score: wr};
+    return {h, wr: w.wr, pr, br: null, p: w.p, score: wr};
   }).filter(Boolean).filter(r => (!st.mpos || r.h.pos.includes(st.mpos)) && matchHero(r.h, st.mq));
   const scores = rows.map(r => r.score).sort((a,b)=>b-a);
   const tierOf = s => { const i = scores.indexOf(s) / Math.max(1, scores.length - 1);
@@ -394,7 +402,7 @@ function metaPage(){
   const minW = Math.min(...rows.map(r=>r.wr)), maxW = Math.max(...rows.map(r=>r.wr));
   $("#app").innerHTML = `
     <h1>Мета по позициям</h1>
-    <p class="sub">Кто сейчас чаще всех выигрывает. Тир считается внутри выбранной позиции и ранга.</p>
+    <p class="sub">Кто сейчас чаще всех выигрывает. ${rank===PRO?"На про-сцене тир — по тому, как часто героя пикают или банят (contest rate), с небольшой поправкой на винрейт.":"Тир считается внутри выбранной позиции и ранга."}</p>
     <div class="bar">
       ${rankSelect("rk")}
       <div class="chips" id="mp"><span class="chip${!st.mpos?" on":""}" data-p="0">Все</span>${[1,2,3,4,5].map(p=>`<span class="chip${st.mpos===p?" on":""}" data-p="${p}">${p} · ${POSN[p]}</span>`).join("")}</div>
@@ -405,16 +413,18 @@ function metaPage(){
         <th>Тир</th><th data-s="name">Герой</th>
         <th class="num" data-s="wr">Винрейт${key==="wr"?" ↓":""}</th>
         <th class="num" data-s="pr">Берут${key==="pr"?" ↓":""}</th>
+        ${rank===PRO?`<th class="num" data-s="br">Банят${key==="br"?" ↓":""}</th>`:""}
         <th class="num hide-m" data-s="p">Матчей${key==="p"?" ↓":""}</th>
       </tr></thead><tbody>
       ${rows.map(r => { const t = tierOf(r.score); const f = (r.wr-minW)/Math.max(.01,maxW-minW)*100;
         return `<tr><td><span class="tier t${t}">${t}</span></td>
         <td><a class="h" href="#hero-${r.h.k}"><img loading="lazy" src="${himg(r.h.k)}" alt="" onerror="${imgErr}"><span>${esc(r.h.n)}</span></a></td>
         <td class="num"><b class="${r.wr>=50?"up":"down"}">${pct(r.wr)}</b><span class="wbar"><i style="width:${f}%;background:${r.wr>=50?"var(--good)":"var(--bad)"}"></i></span></td>
-        <td class="num">${pct(r.pr)}</td><td class="num hide-m">${r.p.toLocaleString("ru-RU")}</td></tr>`; }).join("")}
+        <td class="num">${pct(r.pr)}</td>${rank===PRO?`<td class="num">${pct(r.br)}</td>`:""}<td class="num hide-m">${r.p.toLocaleString("ru-RU")}</td></tr>`; }).join("")}
       </tbody></table>
-      ${rows.length?"":`<div class="empty">Никого не нашёл.</div>`}
+      ${rows.length?"":`<div class="empty">${S.heroes.some(h=>heroWR(h.id))?"Никого не нашёл.":"Для этого ранга пока нет статистики — выбери другой."}</div>`}
     </div>
+    ${rank===PRO?`<p class="note">Про-сцена — официальные турнирные матчи профессиональных команд за последнее время (OpenDota). Матчей там намного меньше, чем в пабах, поэтому у редких героев цифры прыгают. «Банят» — в каком проценте про-матчей героя забанили.</p>`:""}
     <p class="note">Винрейт — по всем играм героя в выбранном ранге за последнее время (OpenDota), он не делится по позициям. Позиции — где героя обычно играют. «Берут» — в каком проценте матчей герой есть хотя бы в одной команде.</p>`;
   bindRank("rk", metaPage);
   $("#mp").onclick = e => { const c = e.target.closest(".chip"); if (!c) return; st.mpos = +c.dataset.p; metaPage(); };
