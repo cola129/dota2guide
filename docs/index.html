@@ -387,12 +387,10 @@ function metaPage(){
   const rows = S.heroes.map(h => {
     const w = heroWR(h.id); if (!w) return null;
     const pr = pickRate(h.id);
-    if (rank === PRO) {                               // у про мало матчей — тир по тому, как часто героя пикают или банят
-      const br = banRate(h.id) || 0;
-      return {h, wr: w.wr, pr, br, p: w.p, score: (pr || 0) + br + (w.w + 15) / (w.p + 30) * 10};
-    }
-    const wr = (w.w + 25) / (w.p + 50) * 100;        // сглаживание для редких героев
-    return {h, wr: w.wr, pr, br: null, p: w.p, score: wr};
+    // сортировка и тир — по винрейту; у редких героев он сглажен к 50%, чтобы 3 игры из 3 не давали S-тир
+    const k = rank === PRO ? 15 : 25;
+    const wr = (w.w + k) / (w.p + 2*k) * 100;
+    return {h, wr: w.wr, pr, br: rank === PRO ? banRate(h.id) : null, p: w.p, score: wr};
   }).filter(Boolean).filter(r => (!st.mpos || r.h.pos.includes(st.mpos)) && matchHero(r.h, st.mq));
   const scores = rows.map(r => r.score).sort((a,b)=>b-a);
   const tierOf = s => { const i = scores.indexOf(s) / Math.max(1, scores.length - 1);
@@ -402,7 +400,7 @@ function metaPage(){
   const minW = Math.min(...rows.map(r=>r.wr)), maxW = Math.max(...rows.map(r=>r.wr));
   $("#app").innerHTML = `
     <h1>Мета по позициям</h1>
-    <p class="sub">Кто сейчас чаще всех выигрывает. ${rank===PRO?"На про-сцене тир — по тому, как часто героя пикают или банят (contest rate), с небольшой поправкой на винрейт.":"Тир считается внутри выбранной позиции и ранга."}</p>
+    <p class="sub">Кто сейчас чаще всех выигрывает. Тир и порядок — по винрейту внутри выбранной позиции и ранга (у героев с малым числом игр винрейт сглажен).</p>
     <div class="bar">
       ${rankSelect("rk")}
       <div class="chips" id="mp"><span class="chip${!st.mpos?" on":""}" data-p="0">Все</span>${[1,2,3,4,5].map(p=>`<span class="chip${st.mpos===p?" on":""}" data-p="${p}">${p} · ${POSN[p]}</span>`).join("")}</div>
@@ -424,6 +422,7 @@ function metaPage(){
       </tbody></table>
       ${rows.length?"":`<div class="empty">${S.heroes.some(h=>heroWR(h.id))?"Никого не нашёл.":"Для этого ранга пока нет статистики — выбери другой."}</div>`}
     </div>
+    ${rank===8?`<p class="note">Титан: OpenDota не отдаёт общую статистику по этому рангу, поэтому она собирается из рейтинговых матчей игроков с рангом Титан (про и полупро) и накапливается с каждым обновлением.</p>`:""}
     ${rank===PRO?`<p class="note">Про-сцена — официальные турнирные матчи профессиональных команд за последнее время (OpenDota). Матчей там намного меньше, чем в пабах, поэтому у редких героев цифры прыгают. «Банят» — в каком проценте про-матчей героя забанили.</p>`:""}
     <p class="note">Винрейт — по всем играм героя в выбранном ранге за последнее время (OpenDota), он не делится по позициям. Позиции — где героя обычно играют. «Берут» — в каком проценте матчей герой есть хотя бы в одной команде.</p>`;
   bindRank("rk", metaPage);

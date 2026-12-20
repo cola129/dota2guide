@@ -7,7 +7,7 @@ stats   — винрейты по рангам, контрпики и попул
 
 Запуск: python update.py [static|stats|all]   (по умолчанию all)
 """
-import json, os, re, sys, time, html, urllib.request, urllib.error
+import calendar, json, os, re, sys, time, html, urllib.request, urllib.error
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 DOCS = os.path.join(ROOT, "docs", "data")
@@ -242,6 +242,75 @@ def team(v):
     return []
 
 
+TITAN_CHECK = int(os.environ.get("TITAN_CHECK", "40"))     # сколько игроков проверить на ранг за запуск
+TITAN_PLAYERS = int(os.environ.get("TITAN_PLAYERS", "45")) # у скольких Титанов взять матчи за запуск
+
+
+def collect_titan(st):
+    """Винрейты героев на Титане по рейтинговым матчам игроков с рангом Титан (rank_tier 80).
+    Каждый матч игрока даёт одного героя; дубли отсекаются по последнему match_id игрока."""
+    t = st.setdefault("titan", {"h": {}, "pl": {}, "cand": [], "cand_at": 0, "cur": 0, "ccur": 0})
+    calls = 0
+    now = int(time.time())
+    for k in t["h"]:
+        t["h"][k] = [round(x * DECAY, 2) for x in t["h"][k]]
+
+    # кандидаты — раз в сутки: про-игроки, которые играли последние 3 дня
+    if now - t.get("cand_at", 0) > 86400 or not t["cand"]:
+        pros = get_json(OD + "proPlayers"); calls += 1
+        cand = []
+        for p in pros:
+            lm = p.get("last_match_time") or ""
+            try:
+                ts = calendar.timegm(time.strptime(lm[:19], "%Y-%m-%dT%H:%M:%S"))
+            except Exception:
+                continue
+            if now - ts < 3 * 86400 and p.get("account_id"):
+                cand.append(int(p["account_id"]))
+        t["cand"] = sorted(set(cand)); t["cand_at"] = now
+        print(f"titan: кандидатов {len(t['cand'])}")
+
+    # проверка ранга: кого не проверяли неделю
+    pl = t["pl"]
+    todo = [a for a in t["cand"] if now - pl.get(str(a), {}).get("chk", 0) > 7 * 86400][:TITAN_CHECK]
+    for a in todo:
+        try:
+            pr = get_json(OD + f"players/{a}"); calls += 1
+        except Exception as e:
+            print("titan player", a, e); continue
+        rec = pl.setdefault(str(a), {"last": 0})
+        rec["rt"] = pr.get("rank_tier") or 0; rec["chk"] = now
+        time.sleep(1.1)
+
+    titans = sorted(int(a) for a, r in pl.items() if (r.get("rt") or 0) >= 80 and int(a) in set(t["cand"]))
+    got = 0
+    if titans:
+        cur = t.get("cur", 0) % len(titans)
+        for i in range(min(TITAN_PLAYERS, len(titans))):
+            a = titans[(cur + i) % len(titans)]
+            rec = pl[str(a)]
+            try:
+                ms = get_json(OD + f"players/{a}/matches?lobby_type=7&date=14"); calls += 1
+            except Exception as e:
+                print("titan matches", a, e); continue
+            last = rec.get("last", 0); newest = last
+            for m in ms:
+                mid = m.get("match_id") or 0
+                newest = max(newest, mid)
+                if mid <= last or not m.get("hero_id") or m.get("radiant_win") is None: continue
+                if (m.get("duration") or 0) < 900 or (m.get("leaver_status") or 0) != 0: continue
+                ar = m.get("average_rank")
+                if ar is not None and ar < 70: continue          # явно не титановская игра (смурф/пати с низкими)
+                win = (m["player_slot"] < 128) == bool(m["radiant_win"])
+                v = t["h"].setdefault(str(m["hero_id"]), [0, 0]); v[0] += 1; v[1] += 1 if win else 0
+                got += 1
+            rec["last"] = newest
+            time.sleep(1.1)
+        t["cur"] = (cur + TITAN_PLAYERS) % len(titans)
+    print(f"titan: игроков-Титанов {len(titans)}, новых игр {got}, всего (с затуханием) {round(sum(v[0] for v in t['h'].values()))}")
+    return calls
+
+
 def build_stats(static):
     os.makedirs(STATE, exist_ok=True)
     st_path = os.path.join(STATE, "matchups.json")
@@ -302,6 +371,18 @@ def build_stats(static):
         time.sleep(1.1)
     st["last_id"] = newest; st["n"] = round(st["n"] + got, 1)
     print(f"публичных матчей за запуск: {got}, всего (с затуханием): {st['n']}")
+
+    # 2б) Титан. В heroStats у OpenDota по Титану нули, а в publicMatches матчей Титана нет.
+    #     Поэтому берём игроков с рангом Титан (из списка про-игроков OpenDota) и их рейтинговые матчи.
+    try:
+        calls += collect_titan(st)
+    except Exception as e:
+        print("titan error:", e)
+    tit = st.get("titan", {}).get("h", {})
+    if sum(v[0] for v in tit.values()) >= 300 and not any(b["b"][7][0] for b in brackets.values()):
+        for hid, b in brackets.items():
+            g, w = tit.get(hid, [0, 0])
+            b["b"][7] = [int(round(g)), int(round(w))]
 
     # 3) Популярные предметы — по кругу, часть героев за запуск
     ids = [h["id"] for h in static["heroes"]]
