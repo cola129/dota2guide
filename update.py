@@ -326,8 +326,18 @@ def collect_titan(st):
     return calls
 
 
-PRO_MATCHES = int(os.environ.get("PRO_MATCHES", "80"))   # про-матчей текущего патча с драфтом за запуск
+PRO_MATCHES = int(os.environ.get("PRO_MATCHES", "120"))   # про-матчей текущего патча с драфтом за запуск
 PRO_TIERS = {"premium", "professional"}                    # какие лиги собираем (premium = Tier 1)
+# Tier 1 по названию турнира: метки уровня у OpenDota ненадёжны (DreamLeague S30 там «professional»).
+T1_RE = re.compile(r"^\s*(dreamleague season|blast slam|esl one|pgl wallachia|the international|riyadh masters|"
+                   r"esports world cup|pari universe|fissure (universe|playground)|betboom dacha|clavision)", re.I)
+T1_EXCL = re.compile(r"division 2|qualifier|closed|open quali|академ|academy", re.I)
+
+
+def is_t1(name, tier=""):
+    return bool(name and T1_RE.search(name) and not T1_EXCL.search(name)) or tier == "premium"
+
+
 PRO_DAYS = 45                                              # окно: последние Tier 1 турниры (как «last 30 days» у d2pt)
 
 
@@ -415,7 +425,7 @@ def collect_pro(st, static, maps):
     seen = set(sk["seen"])
     # сначала Tier 1, внутри — свежие
     todo = sorted((int(m) for m in pr["list"] if m not in pr["m"]),
-                  key=lambda m: (pr["list"][str(m)][1] != "premium", -m))[:PRO_MATCHES]
+                  key=lambda m: (not is_t1(*pr["list"][str(m)][:2]), -m))[:PRO_MATCHES]
     builds = 0
     for mid in todo:
         try:
@@ -441,20 +451,20 @@ def collect_pro(st, static, maps):
         time.sleep(1.1)
     sk["seen"] = sorted(seen)[-3000:]
     ok = sum(1 for v in pr["m"].values() if v and v[0])
-    t1 = sum(1 for v in pr["m"].values() if v and v[0] and v[3] == "premium")
+    t1 = sum(1 for v in pr["m"].values() if v and v[0] and is_t1(v[2], v[3]))
     print(f"pro: за {PRO_DAYS} дн. матчей в списке {len(pr['list'])}, с драфтом {ok} (Tier 1: {t1}), новых {len(todo)}, "
           f"прошлое дочитано: {pr['done_back']}, сборок {builds}")
     return calls
 
 
-def pro_out(st, tiers=None):
-    """n матчей, {hero: [пики, победы, баны]}, турниры {название: матчей}. tiers=None — все собранные лиги."""
+def pro_out(st, t1=False):
+    """n матчей, {hero: [пики, победы, баны]}, турниры {название: матчей}. t1=True — только Tier 1."""
     pr = st.get("pro") or {}
     hs, lgs = {}, {}
     n = 0
     for v in (pr.get("m") or {}).values():
         if not v or not v[0]: continue
-        if tiers and v[3] not in tiers: continue
+        if t1 and not is_t1(v[2], v[3]): continue
         n += 1
         lgs[v[2]] = lgs.get(v[2], 0) + 1
         picks, bans = v[0], v[1]
@@ -654,7 +664,7 @@ def build_stats(static):
         calls += collect_pro(st, static, maps)
     except Exception as e:
         print("pro error:", e)
-    pn, phs, plg = pro_out(st, {"premium"})      # Tier 1 — основной режим про-сцены
+    pn, phs, plg = pro_out(st, True)             # Tier 1 — основной режим про-сцены
     an, ahs, alg = pro_out(st)                   # все про-турниры (Tier 1 + Tier 2)
     if pn >= 30:            # набралось — заменяем данные OpenDota heroStats на свои
         for hid, b in brackets.items():
