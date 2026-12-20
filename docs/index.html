@@ -376,7 +376,8 @@ function skillBlock(h){
   const talRows = tiers.map(opts => {
     const c = opts.map(t => (sk && sk.tal[t[1]]) || 0), sum = c[0] + (c[1]||0);
     const best = sum >= 2 ? (c[0] >= (c[1]||0) ? 0 : 1) : -1;
-    return `<div class="trow"><b class="tl">${opts[0][0]}</b>${opts.map((t,i)=>`<span class="topt${i===best?" on":""}">${esc(t[2])}${sum>=2?` <small>${Math.round(c[i]/sum*100)}%</small>`:""}</span>`).join("")}</div>`;
+    const few = sk && sk.n >= 3 && sum < 2 ? ' <small>· мало игр до этого уровня</small>' : "";
+    return `<div class="trow"><b class="tl">${opts[0][0]}</b>${opts.map((t,i)=>`<span class="topt${i===best?" on":""}">${esc(t[2])}${sum>=2?` <small>${Math.round(c[i]/sum*100)}%</small>`:(i===0?few:"")}</span>`).join("")}</div>`;
   }).join("");
   let seqHtml = "";
   if (sk && sk.n >= 3) {
