@@ -436,7 +436,7 @@ function itemsBlock(h){
     const pop = new Set([...(it ? [...(it.m||[]), ...(it.l||[]), ...(it.e||[])].map(x => String(x[0])) : []), ...(f ? Object.values(f).flatMap(d => d[1].map(x => String(x[0]))) : [])]);
     const rows = Object.entries(tm).filter(([id]) => pop.has(id) && S.items[id]).map(([id, v]) => ({x: S.items[id], v, g: v.reduce((a,b) => a + b[1], 0)}))
       .sort((a,b) => b.g - a.g).slice(0, 4);
-    if (rows.length) out += `<div class="stage"><h4>К какой минуте успеть</h4>${rows.map(({x, v}) => `<div class="br">${iico(x)}<div><b>${esc(x.n)}</b><div class="tim">${v.map(([m, g, w]) => `<span class="${w>=50?"up":"down"}" title="${g} игр">до ${m} мин: ${Math.round(w)}%</span>`).join("")}</div></div></div>`).join("")}<p class="note" style="margin:6px 0 0">Процент побед, если предмет куплен к этой минуте. Кто выигрывает, тот и покупает раньше, поэтому это ориентир, а не гарантия.</p></div>`;
+    if (rows.length) out += `<div class="stage"><h4>К какой минуте успеть</h4>${rows.map(({x, v}) => `<div class="br">${iico(x)}<div><b>${esc(x.n)}</b><div class="tim">${v.map(([m, g, w], i) => `<span class="${w>=50?"up":"down"}" title="${g} игр">${i ? v[i-1][0] + "–" + m : "до " + m} мин: ${Math.round(w)}%</span>`).join("")}</div></div></div>`).join("")}<p class="note" style="margin:6px 0 0">Процент побед, если предмет куплен в это время. Кто выигрывает, тот и покупает раньше, поэтому это ориентир, а не гарантия.</p></div>`;
   }
   const names = {s:"На старте",e:"Первые предметы",m:"Середина игры",l:"Поздняя игра"};
   if (it) out += Object.keys(names).map(k => {

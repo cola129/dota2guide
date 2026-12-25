@@ -377,6 +377,7 @@ def team_positions(players, radiant):
     return out
 
 
+ITEM_BACKFILL = int(os.environ.get("ITEM_BACKFILL", "90"))  # всего про-матчей за запуск с учётом добора сборок по старым
 PRO_DAYS = 45                                              # окно: последние Tier 1 турниры (как «last 30 days» у d2pt)
 
 
@@ -520,8 +521,22 @@ def collect_pro(st, static, maps):
         pr["m"][str(mid)] = [picks, bans, lg[0], lg[1], lg[2], {str(k): v for k, v in pos.items()}]
         if mid not in seen:
             builds += add_skill_build(sk, m, ids, allowed); seen.add(mid)
-            add_final_items(sk, m, static["items"], part_keys(static["items"]))
+            add_final_items(sk, m, static["items"], part_keys(static["items"])); sk.setdefault("itm", []).append(mid)
         time.sleep(1.1)
+    # готовые сборки появились позже драфтов — добираем их по уже сохранённым матчам, свежие Tier 1 первыми
+    done = set(sk.setdefault("itm", [])); parts = part_keys(static["items"])
+    back = sorted((int(k) for k, v in pr["m"].items() if v and v[0] and int(k) not in done),
+                  key=lambda k: (not is_t1(*pr["m"][str(k)][2:4]), -k))
+    todo_b = back[:max(0, ITEM_BACKFILL - len(todo))]
+    for mid in todo_b:
+        try:
+            m = get_json(OD + f"matches/{mid}"); calls += 1
+        except Exception as e:
+            print("item backfill", mid, e); time.sleep(1.1); continue
+        add_final_items(sk, m, static["items"], parts); sk["itm"].append(mid)
+        time.sleep(1.1)
+    sk["itm"] = [k for k in sk["itm"] if str(k) in pr["m"]]
+    print(f"сборки: добрано {len(todo_b)} матчей, осталось {len(back) - len(todo_b)}")
     sk["seen"] = sorted(seen)[-3000:]
     ok = sum(1 for v in pr["m"].values() if v and v[0])
     t1 = sum(1 for v in pr["m"].values() if v and v[0] and is_t1(v[2], v[3]))
