@@ -192,6 +192,34 @@ footer{border-top:1px solid var(--line);color:var(--mut);font-size:13px;padding:
 .evl{font-size:13px;color:var(--gold)}
 .tbc{color:var(--mut)}
 @media(max-width:600px){.ev{flex-direction:column;align-items:flex-start}.evr{align-items:flex-start;flex-direction:row;flex-wrap:wrap}}
+.views{display:flex;gap:4px;background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:4px;margin-bottom:14px}
+.views button{flex:1;border:0;background:none;padding:9px 8px;border-radius:9px;cursor:pointer;color:var(--mut);font-weight:500}
+.views button.on{background:var(--card2);color:var(--tx)}
+.picks{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:14px}
+.picks.one{grid-template-columns:1fr}
+.picks h3{display:flex;align-items:center;gap:8px}
+.picks h3 i{font-style:normal;display:grid;place-items:center;width:26px;height:26px;border-radius:8px;background:rgba(232,182,90,.14);color:var(--gold);font-weight:800;font-size:14px}
+.pr{display:grid;grid-template-columns:72px 1fr auto;gap:4px 10px;align-items:center;padding:9px 0;border-top:1px solid var(--line);text-decoration:none;color:var(--tx)}
+.pr:hover .pn{color:var(--gold)}
+.pr>img{width:72px;height:40px;border-radius:7px;object-fit:cover;background:var(--card2)}
+.pn{font-weight:500;line-height:1.25}
+.pr .v{text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+.pr .v small,.pn small{display:block;color:var(--mut);font-weight:400;font-size:12px}
+.lvl{font-size:11px;font-weight:500;border-radius:6px;padding:1px 6px;margin-left:6px;white-space:nowrap}
+.lvl.e{background:#13301f;color:#5fd38d}.lvl.h{background:#3a1c1a;color:#ff9a86}
+.buy{grid-column:2/-1;display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+.ii{width:40px;height:29px;border-radius:5px;object-fit:cover;background:var(--card2);border:1px solid var(--line);display:block}
+.thr{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:14px}
+.heads{display:flex;flex-wrap:wrap;gap:4px;margin:8px 0 4px}
+.heads img{width:44px;height:25px;border-radius:5px;object-fit:cover;background:var(--card2);display:block}
+.br{display:grid;grid-template-columns:48px 1fr;gap:10px;align-items:start;padding:8px 0;border-top:1px solid var(--line);font-size:14px}
+.br .ii{width:48px;height:35px}
+.br b{font-weight:500}.br p{margin:1px 0 0;color:#c7cedb;font-size:13px;line-height:1.4}
+.who{font-size:11px;color:var(--mut);margin-left:6px}
+.tim{display:flex;flex-wrap:wrap;gap:5px;margin-top:4px}
+.tim span{font-size:12px;border-radius:6px;padding:2px 7px;background:var(--card2);font-variant-numeric:tabular-nums}
+.it em{font-style:normal;display:block;color:var(--gold);font-size:11px}
+@media(max-width:600px){.picks,.thr{grid-template-columns:1fr}.views button{font-size:14px;padding:9px 4px}}
 </style>
 </head>
 <body>
@@ -231,7 +259,7 @@ const store = {
 };
 let favs = new Set(store.get("favs", []));
 let rank = store.get("rank", 0); if (!(rank >= 0 && rank <= 9)) rank = 0;
-let st = {q:"", attr:"", pos:0, favOnly:false, mpos:0, msort:"score", mq:"", enemies:[], cpos:0, cq:""};
+let st = {q:"", attr:"", pos:0, favOnly:false, mpos:0, mv:store.get("mv","pick"), easy:false, msort:"score", mq:"", enemies:[], cpos:0, cq:""};
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -247,6 +275,7 @@ async function load(){
     S = await r.json();
   }catch(e){ $("#app").innerHTML = '<div class="empty">Не удалось загрузить данные. Обнови страницу.</div>'; return; }
   S.heroes.forEach(h => { H[h.k] = h; HID[h.id] = h; });
+  Object.values(S.items).forEach(x => IK[x.k] = x);
   $("#patch").textContent = "Патч " + S.patch;
   try{
     const r = await fetch("data/stats.json", {cache:"no-cache"});
@@ -385,22 +414,40 @@ function heroPage(h){
     <div class="card" style="margin-top:22px"><h3>Прокачка и таланты</h3>${skillBlock(h)}</div>
     <div class="cols" style="margin-top:22px">
       <div class="card"><h3>Что собирают</h3>${itemsBlock(h)}</div>
-      <div class="card"><h3>Контрпики</h3>${countersBlock(h)}</div>
+      <div><div class="card"><h3>Контрпики</h3>${countersBlock(h)}</div>${vsHeroBlock(h)}</div>
     </div>
     <h2>Способности</h2>
     <div class="card">${h.ab.map(abBlock).join("")}</div>`;
   $("#fav").onclick = () => { favs.has(h.k) ? favs.delete(h.k) : favs.add(h.k); store.set("favs", [...favs]); heroPage(h); };
   bindRank("rk", () => heroPage(h));
 }
+const itemBox = (x, sub = "") => `<div class="it" title="${esc(x.n)} — ${x.c} золота"><img loading="lazy" src="${iimg(x.k)}" alt="" onerror="${imgErr}"><span>${esc(x.n)}</span><em>${sub || x.c}</em></div>`;
 function itemsBlock(h){
-  const it = T && T.items[h.id];
-  if (!it) return `<p class="note">Сборка появится после автообновления (предметы обновляются по кругу, весь список героев — раз в сутки).</p>`;
-  const names = {s:"В начале (старт)",e:"Ранняя игра (early game)",m:"Середина игры (mid game)",l:"Поздняя игра (late game)"};
-  return Object.keys(names).map(k => {
+  const it = T && T.items[h.id], f = T && T.fin && T.fin[h.id];
+  if (!it && !f) return `<p class="note">Сборка появится после автообновления (предметы обновляются по кругу, весь список героев — раз в сутки).</p>`;
+  let out = "";
+  [["c","Готовая сборка · кор"],["s","Готовая сборка · саппорт"]].forEach(([k, n]) => {
+    const d = f && f[k]; if (!d || d[0] < 10) return;
+    out += `<div class="stage"><h4>${n}</h4><div class="items">${d[1].slice(0,8).map(([id, p]) => S.items[id] ? itemBox(S.items[id], p + "%") : "").join("")}</div><p class="note" style="margin:6px 0 0">У скольких игроков предмет был к концу игры (${d[0]} игр про и высоких рангов)</p></div>`;
+  });
+  // окна покупки: где ранний предмет заметно поднимает винрейт
+  const tm = T && T.tim && T.tim[h.id];
+  if (tm) {
+    const pop = new Set([...(it ? [...(it.m||[]), ...(it.l||[]), ...(it.e||[])].map(x => String(x[0])) : []), ...(f ? Object.values(f).flatMap(d => d[1].map(x => String(x[0]))) : [])]);
+    const rows = Object.entries(tm).filter(([id]) => pop.has(id) && S.items[id]).map(([id, v]) => ({x: S.items[id], v, g: v.reduce((a,b) => a + b[1], 0)}))
+      .sort((a,b) => b.g - a.g).slice(0, 4);
+    if (rows.length) out += `<div class="stage"><h4>К какой минуте успеть</h4>${rows.map(({x, v}) => `<div class="br">${iico(x)}<div><b>${esc(x.n)}</b><div class="tim">${v.map(([m, g, w]) => `<span class="${w>=50?"up":"down"}" title="${g} игр">до ${m} мин: ${Math.round(w)}%</span>`).join("")}</div></div></div>`).join("")}<p class="note" style="margin:6px 0 0">Процент побед, если предмет куплен к этой минуте. Кто выигрывает, тот и покупает раньше, поэтому это ориентир, а не гарантия.</p></div>`;
+  }
+  const names = {s:"На старте",e:"Первые предметы",m:"Середина игры",l:"Поздняя игра"};
+  if (it) out += Object.keys(names).map(k => {
     const list = (it[k]||[]).map(([id]) => S.items[id]).filter(Boolean);
-    if (!list.length) return "";
-    return `<div class="stage"><h4>${names[k]}</h4><div class="items">${list.map(x=>`<div class="it" title="${esc(x.n)} — ${x.c} золота"><img loading="lazy" src="${iimg(x.k)}" alt="" onerror="${imgErr}"><span>${esc(x.n)}</span></div>`).join("")}</div></div>`;
-  }).join("") + `<p class="note">По частоте покупки в матчах с OpenDota, слева — самые популярные.</p>`;
+    return list.length ? `<div class="stage"><h4>${names[k]}</h4><div class="items">${list.map(x => itemBox(x)).join("")}</div></div>` : "";
+  }).join("") + `<p class="note">По частоте покупки в матчах с OpenDota, слева самые популярные, под предметом цена. Детали, из которых собирают предметы, не показаны.${h.pos.some(p=>p>=4)&&h.pos.some(p=>p<=3)?" Этого героя играют и кором, и саппортом, поэтому предметы здесь вперемешку.":""}</p>`;
+  return out;
+}
+function vsHeroBlock(h){
+  const l = buyVs([h.k]).slice(0, 6);
+  return l.length ? `<div class="card" style="margin-top:14px"><h3>Что купить против него</h3>${l.map(x => buyRow([x.k, x.who, x.why])).join("")}</div>` : "";
 }
 function skillBlock(h){
   const sk = T && T.sk && T.sk[h.id];
@@ -469,6 +516,61 @@ function abBlock(a){
     </div></div>`;
 }
 
+// ---------- Что покупать против кого ----------
+// who: c — кор, s — саппорт, "" — любой. Описания сверены с предметами текущего патча (dotaconstants).
+const THREATS = [
+ {id:"invis", t:"Невидимость", d:"Герои, которые прячутся и убегают в инвизе", h:"riki clinkz bounty_hunter weaver nyx_assassin mirana templar_assassin sand_king invoker treant",
+  i:[["dust","","Показывает невидимых вокруг и замедляет их. Носи с собой с первых минут"],["ward_sentry","s","Ставь на линии и там, где будет драка"],["gem","","Постоянное обнаружение. Бери, когда команда впереди: при смерти он выпадает"]]},
+ {id:"magic", t:"Много магического урона", d:"Маги, которые сносят здоровье заклинаниями", h:"zuus lina lion skywrath_mage leshrac tinker lich jakiro crystal_maiden ancient_apparition queenofpain storm_spirit puck ember_spirit void_spirit pugna invoker techies venomancer disruptor snapfire phoenix earthshaker necrolyte",
+  i:[["infused_raindrop","","Дешёвая защита на линии: гасит крупные магические удары"],["black_king_bar","c","60% сопротивления магии, и вражеские заклинания почти не действуют"],["glimmer_cape","s","Невидимость и щит от магии для союзника"],["pipe","","Щит от магии на всю команду рядом"],["eternal_shroud","c","Чем больше магии прилетает, тем крепче ты становишься"]]},
+ {id:"phys", t:"Урон с руки", d:"Керри, которые убивают обычными атаками", h:"phantom_assassin sven ursa juggernaut drow_ranger sniper templar_assassin slardar luna medusa troll_warlord life_stealer monkey_king terrorblade windrunner clinkz faceless_void chaos_knight gyrocopter skeleton_king",
+  i:[["ghost","s","4 секунды нельзя ударить с руки. Осторожно: магия бьёт больнее"],["heavens_halberd","","Запрещает врагу атаковать 3 секунды. Жми на главного керри"],["crimson_guard","","Блокирует часть каждого удара всей команде"],["shivas_guard","","Замедляет скорость атаки всех врагов вокруг"],["solar_crest","s","Броня и щит от физического урона на союзника"],["assault","c","Броня своим, минус броня врагам"]]},
+ {id:"heal", t:"Лечение и вампиризм", d:"Герои, которых не получается добить", h:"necrolyte huskar alchemist dazzle omniknight abaddon oracle witch_doctor life_stealer enchantress chen warlock wisp shredder dragon_knight",
+  i:[["spirit_vessel","s","Режет восстановление здоровья на 70%. Лучший ответ за свои деньги"],["skadi","c","Каждая атака снижает лечение цели вдвое"],["crellas_crozier","","Режет лечение всем врагам рядом"]]},
+ {id:"control", t:"Контроль в одну цель", d:"Поймали одного — и он не успел ничего нажать", h:"lion shadow_shaman bane doom_bringer beastmaster legion_commander batrider grimstroke primal_beast pudge vengefulspirit skeleton_king",
+  i:[["black_king_bar","c","Жми до того, как поймали, а не после"],["sphere","c","Сам блокирует одно направленное заклинание раз в 14 секунд"],["lotus_orb","","Возвращает направленное заклинание тому, кто его кинул"],["force_staff","s","Вытолкнуть союзника из драки"],["aeon_disk","","Спасает, когда тебя взрывают за секунду"]]},
+ {id:"mobile", t:"Прыгучие и быстрые", d:"Прыгают на тебя и сразу убегают", h:"antimage queenofpain storm_spirit ember_spirit puck slark weaver void_spirit pangolier morphling phantom_lancer mirana",
+  i:[["rod_of_atos","s","Держит цель на месте 2 секунды"],["orchid","c","Безмолвие 5 секунд: прыжок не нажать"],["sheepstick","","Превращает в зверька: ни кнопок, ни предметов"],["gungir","","То же, что Atos, но по области"]]},
+ {id:"illus", t:"Иллюзии и толпа", d:"Много юнитов сразу", h:"phantom_lancer naga_siren chaos_knight terrorblade spectre meepo broodmother",
+  i:[["mjollnir","c","Молния бьёт сразу по многим целям"],["bfury","c","Удар по области, только для ближнего боя"],["radiance","c","Жжёт всех вокруг"],["crimson_guard","","Мелкие удары иллюзий почти не проходят"]]},
+ {id:"evade", t:"Уклонение", d:"Половина твоих ударов идёт мимо. Ещё это любой враг с Butterfly", h:"phantom_assassin windrunner brewmaster",
+  i:[["monkey_king_bar","c","80% шанс попасть сквозь уклонение"]]},
+ {id:"passive", t:"Сильные пассивки", d:"Герой держится на пассивной способности", h:"bristleback huskar phantom_assassin spectre slark tidehunter shredder viper necrolyte",
+  i:[["silver_edge","c","Удар из невидимости отключает пассивные способности"]]},
+ {id:"save", t:"Сейвы и щиты", d:"Ты почти убил, а его спасли", h:"omniknight dazzle oracle abaddon shadow_demon wisp winter_wyvern",
+  i:[["nullifier","c","Постоянно снимает щиты и баффы с цели"],["spirit_vessel","s","Спасённый не отлечится"]]},
+ {id:"tank", t:"Танки с бронёй", d:"Бьёшь, а здоровье не уменьшается", h:"shredder dragon_knight axe bristleback tidehunter centaur mars abyssal_underlord terrorblade",
+  i:[["desolator","c","Снижает броню цели на 6"],["assault","c","Снижает броню всем врагам рядом"],["spirit_vessel","s","Урон в процентах от текущего здоровья"]]},
+];
+THREATS.forEach(t => t.h = t.h.split(" "));
+const IK = {};               // ключ предмета → предмет
+const WHO = {c:"кору", s:"саппорту"};
+const iico = (x, cls = "ii") => `<img class="${cls}" loading="lazy" src="${iimg(x.k)}" alt="${esc(x.n)}" title="${esc(x.n)} — ${x.c} золота" onerror="${imgErr}">`;
+const buyRow = ([k, who, why], extra = "") => { const x = IK[k]; if (!x) return "";
+  return `<div class="br">${iico(x)}<div><b>${esc(x.n)}</b><span class="who">${x.c} зол.${who ? " · " + WHO[who] : ""}</span>${extra}<p>${why}</p></div></div>`; };
+const heads = list => `<div class="heads">${list.map(k => H[k]).filter(Boolean).map(h => `<a href="#hero-${h.k}" title="${esc(h.n)}"><img loading="lazy" src="${himg(h.k)}" alt="${esc(h.n)}" onerror="${imgErr}"></a>`).join("")}</div>`;
+// что купить против набора врагов: предметы, закрывающие больше всего угроз
+function buyVs(keys){
+  const m = {};
+  THREATS.forEach(t => { const by = keys.filter(k => t.h.includes(k)); if (!by.length) return;
+    t.i.forEach(([k, who, why], i) => { const x = m[k] = m[k] || {k, who, why, by:new Set(), sc:0, top:0};
+      const w = by.length * (3 - i * .4); x.sc += w; by.forEach(b => x.by.add(b)); if (w > x.top){ x.top = w; x.why = why; } }); });
+  return Object.values(m).sort((a,b) => b.sc - a.sc);
+}
+// основные предметы героя на позиции: конец игры у про и Титанов, а пока их мало — популярные в середине и в конце
+function coreItems(h, pos, n = 5){
+  const f = T.fin && T.fin[h.id] && T.fin[h.id][pos >= 4 ? "s" : "c"];
+  if (f && f[0] >= 10) return f[1].map(([id, p]) => ({...S.items[id], p})).filter(x => x.k && x.k !== "aghanims_shard").slice(0, n);
+  if (h.pos.some(p => p >= 4) && h.pos.some(p => p <= 3)) return [];   // популярные предметы не делятся по ролям
+  const it = T.items[h.id]; if (!it) return [];
+  const seen = new Set(), out = [];
+  [...(it.m||[]), ...(it.l||[])].forEach(([id]) => { const x = S.items[id]; if (x && x.k !== "aghanims_shard" && !seen.has(x.k)){ seen.add(x.k); out.push(x); } });
+  return out.slice(0, n);
+}
+const EASY = new Set("skeleton_king sven juggernaut drow_ranger sniper viper dragon_knight zuus axe bristleback centaur tidehunter abaddon ogre_magi lich witch_doctor vengefulspirit crystal_maiden lion shadow_shaman warlock jakiro omniknight spectre luna slardar necrolyte legion_commander spirit_breaker undying chaos_knight phantom_assassin ursa venomancer bloodseeker night_stalker abyssal_underlord treant dazzle silencer".split(" "));
+const HARD = new Set("meepo invoker chen arc_warden visage wisp lone_druid tinker earth_spirit storm_spirit ember_spirit puck morphling broodmother templar_assassin rubick oracle naga_siren terrorblade kez batrider brewmaster lycan pangolier void_spirit shadow_demon ringmaster beastmaster".split(" "));
+const lvlTag = h => EASY.has(h.k) ? '<span class="lvl e">лёгкий</span>' : HARD.has(h.k) ? '<span class="lvl h">сложный</span>' : "";
+
 // ---------- Мета ----------
 // ---------- про-сцена: рейтинг команд и календарь Tier 1 ----------
 let PROD = null;
@@ -524,15 +626,14 @@ async function proPage(){
   $("#pt").onclick = e => { const c = e.target.closest(".chip"); if (!c) return; st.prot = c.dataset.t; proPage(); };
   document.querySelectorAll(".evl").forEach(a => a.onclick = () => { tour = a.dataset.tour; store.set("tour", tour); rank = PRO; store.set("rank", rank); });
 }
-function metaPage(){
-  document.title = "Мета Dota 2 по позициям | DotaGuide";
-  if (!T){ $("#app").innerHTML = `<h1>Мета по позициям</h1><div class="empty">Статистика появится после первого автообновления (обычно в течение часа после запуска сайта).</div>`; return; }
+// Герои с винрейтом и «надёжной» оценкой для выбранного ранга; на про-сцене — на конкретной позиции
+function metaRows(mpos){
   const src = rank === PRO ? proSrc() : null;
-  const byPos = !!(src && st.mpos);          // на про-сцене позиция — реальная, из матчей
+  const byPos = !!(src && mpos);          // на про-сцене позиция — реальная, из матчей
   const all = S.heroes.map(h => {
     if (src) {
       const x = src.h[h.id]; if (!x) return null;
-      const p = byPos ? x[3][st.mpos-1] : x[0], w = byPos ? x[4][st.mpos-1] : x[1];
+      const p = byPos ? x[3][mpos-1] : x[0], w = byPos ? x[4][mpos-1] : x[1];
       if (!p) return null;
       return {h, wr: w/p*100, pr: src.n ? p/src.n*100 : null, br: src.n ? x[2]/src.n*100 : null, p, w};
     }
@@ -545,6 +646,72 @@ function metaPage(){
   const ps = all.map(r => r.p).sort((a,b)=>a-b), med = ps[Math.floor(ps.length/2)] || 0;
   const K = Math.max(20, Math.min(400, med));
   all.forEach(r => { r.score = (r.w + K/2) / (r.p + K) * 100; r.few = r.p < Math.max(10, med / 4); });
+  return {src, byPos, all};
+}
+function viewTabs(v){
+  return `<div class="views" id="mv">${[["pick","Кого брать"],["buy","Что покупать"],["table","Вся таблица"]].map(([k,n]) => `<button data-v="${k}" class="${v===k?"on":""}">${n}</button>`).join("")}</div>`;
+}
+function bindViews(){ $("#mv").onclick = e => { const b = e.target.closest("button"); if (!b) return; st.mv = b.dataset.v; store.set("mv", st.mv); metaPage(); }; }
+function tourSelect(src){
+  return src ? `<select class="sel" id="tour" aria-label="Турнир">
+        <option value="t1"${src.label.startsWith("Все Тир-1")?" selected":""}>Все Тир-1 за ${T.pro.days} дней (${T.pro.n})</option>
+        ${(T.pro.tours||[]).map(t => `<option value="${esc(t.name)}"${src.t===t?" selected":""}>${esc(t.name)} (${t.n})</option>`).join("")}
+        <option value="all"${tour==="all"?" selected":""}>Все про-турниры за ${T.pro.days} дней (${T.pro.an})</option>
+      </select>` : "";
+}
+const posChips = () => `<div class="chips" id="mp"><span class="chip${!st.mpos?" on":""}" data-p="0">Все</span>${[1,2,3,4,5].map(p=>`<span class="chip${st.mpos===p?" on":""}" data-p="${p}">${p} · ${POSN[p]}</span>`).join("")}</div>`;
+function metaCards(view){
+  const src = rank === PRO ? proSrc() : null;
+  const poss = st.mpos ? [st.mpos] : [1,2,3,4,5];
+  let body = "";
+  if (view === "pick") {
+    const N = st.mpos ? 12 : 5;
+    body = `<div class="picks${st.mpos?" one":""}">${poss.map(p => {
+      const {src: ps, all} = metaRows(p);
+      const list = all.filter(r => !r.few && (ps || r.h.pos.includes(p)) && (!st.easy || EASY.has(r.h.k))).sort((a,b) => b.score - a.score).slice(0, N);
+      return `<div class="card"><h3><i>${p}</i>${POSN[p]}</h3>${list.map(r => { const it = coreItems(r.h, p);
+        return `<a class="pr" href="#hero-${r.h.k}"><img loading="lazy" src="${himg(r.h.k)}" alt="" onerror="${imgErr}">
+          <span class="pn">${esc(r.h.n)}${lvlTag(r.h)}<small>берут в ${pct(r.pr)} матчей</small></span>
+          <span class="v ${r.wr>=50?"up":"down"}">${pct(r.wr)}<small>побед</small></span>
+          ${it.length ? `<span class="buy">${it.map(x => iico(x)).join("")}</span>` : ""}</a>`; }).join("") || `<p class="note">Для этого выбора пока мало игр.</p>`}</div>`; }).join("")}</div>`;
+    const {all} = metaRows(0), ok = all.filter(r => !r.few);
+    const popular = ok.slice().sort((a,b) => b.pr - a.pr).slice(0, 45);
+    const mini = (list, f) => `<div class="mlist">${list.map(r => `<a class="mrow" href="#hero-${r.h.k}"><img loading="lazy" src="${himg(r.h.k)}" alt="" onerror="${imgErr}"><span class="nm">${esc(r.h.n)}</span>${f(r)}</a>`).join("")}</div>`;
+    const val = r => `<span class="v ${r.wr>=50?"up":"down"}">${pct(r.wr)}</span>`;
+    if (!st.mpos && ok.length) body += `<div class="cols" style="margin-top:14px">
+      <div class="card"><h3>Кого банить</h3><p class="note" style="margin-top:0">Часто берут и часто выигрывают</p>${mini(popular.filter(r => r.score > 50).sort((a,b) => (b.score-50)*b.pr - (a.score-50)*a.pr).slice(0,6), val)}</div>
+      <div class="card"><h3>Популярные, но проигрывают</h3><p class="note" style="margin-top:0">Бери, только если хорошо умеешь</p>${mini(popular.filter(r => r.score < 50).sort((a,b) => a.score - b.score).slice(0,6), val)}</div></div>`;
+    body += `<p class="note">${src ? `${esc(src.label)}: позиция взята из самих матчей.` : "Винрейт общий по герою, по позициям он не делится. Позиции — где героя обычно играют."} Порядок учитывает число игр. Под героем — основные предметы: ${T.fin && Object.keys(T.fin).length ? "что лежит в инвентаре к концу игры у про и Титанов, а где таких игр мало — самые популярные покупки" : "самые популярные покупки в середине и в конце игры"}. Если предметов нет, значит, данных по этой роли ещё мало. «Лёгкий» и «сложный» — оценка сайта, а не статистика.</p>`;
+  } else {
+    body = `<h2 style="margin-top:6px">Против чего что покупать</h2><p class="sub">Посмотри на врагов, найди угрозу и купи ответ. Хочешь точнее — выбери врагов во вкладке <a href="#counters">Контрпики</a>, и сайт сам подберёт предметы.</p>
+      <div class="thr">${THREATS.map(t => `<div class="card"><h3>${t.t}</h3><div class="note">${t.d}</div>${heads(t.h)}${t.i.map(x => buyRow(x)).join("")}</div>`).join("")}</div>`;
+    if (T.fin && Object.keys(T.fin).length > 30) {
+      const top = side => { const m = {}; let n = 0;
+        Object.values(T.fin).forEach(f => { const d = f[side]; if (!d) return; n += d[0]; d[1].forEach(([id, p]) => m[id] = (m[id]||0) + d[0]*p/100); });
+        return Object.entries(m).map(([id, g]) => ({...S.items[id], p: g/n*100})).filter(x => x.k && x.p >= 1).sort((a,b) => b.p - a.p).slice(0, 14); };
+      const box = (n, side) => `<div class="card"><h3>${n}</h3><div class="items">${top(side).map(x => itemBox(x, Math.round(x.p) + "%")).join("")}</div></div>`;
+      body += `<h2>Что покупают чаще всего</h2><p class="sub">Доля игроков, у которых предмет был к концу игры, — про и Титаны.</p><div class="cols">${box("Коры (1–3)","c")}${box("Саппорты (4–5)","s")}</div>`;
+    }
+  }
+  $("#app").innerHTML = `
+    <h1>Мета Dota 2 · ${esc(S.patch)}</h1>
+    <p class="sub">${view === "pick" ? "Кого брать на каждой позиции и что ему собирать." : "Какие предметы решают и против кого."}</p>
+    ${viewTabs(view)}
+    ${view === "pick" ? `<div class="bar">${rankSelect("rk")}${tourSelect(src)}${posChips()}<div class="chips"><span class="chip${st.easy?" on":""}" id="ez">Только лёгкие</span></div></div>` : ""}
+    ${body}`;
+  bindViews(); bindRank("rk", metaPage);
+  if (view === "pick") {
+    $("#mp").onclick = e => { const c = e.target.closest(".chip"); if (!c) return; st.mpos = +c.dataset.p; metaPage(); };
+    $("#ez").onclick = () => { st.easy = !st.easy; metaPage(); };
+    const ts = $("#tour"); if (ts) ts.onchange = () => { tour = ts.value; store.set("tour", tour); metaPage(); };
+  }
+}
+function metaPage(){
+  document.title = "Мета Dota 2 по позициям | DotaGuide";
+  if (!T){ $("#app").innerHTML = `<h1>Мета по позициям</h1><div class="empty">Статистика появится после первого автообновления (обычно в течение часа после запуска сайта).</div>`; return; }
+  const view = ["pick","buy","table"].includes(st.mv) ? st.mv : "pick";
+  if (view !== "table") return metaCards(view);
+  const {src, all} = metaRows(st.mpos), byPos = !!(src && st.mpos);
   const rows = all.filter(r => (!st.mpos || byPos || r.h.pos.includes(st.mpos)) && matchHero(r.h, st.mq));
   const scores = rows.filter(r => !r.few).map(r => r.score).sort((a,b)=>b-a);
   const tierOf = s => { const i = scores.indexOf(s) / Math.max(1, scores.length - 1);
@@ -558,14 +725,11 @@ function metaPage(){
   $("#app").innerHTML = `
     <h1>Мета по позициям</h1>
     <p class="sub">Кто сейчас чаще всех выигрывает. Тир и порядок — по винрейту с учётом числа игр: герой с 3 победами из 3 не будет выше героя со 150 играми и 57%.</p>
+    ${viewTabs("table")}
     <div class="bar">
       ${rankSelect("rk")}
-      ${src ? `<select class="sel" id="tour" aria-label="Турнир">
-        <option value="t1"${src.label.startsWith("Все Тир-1")?" selected":""}>Все Тир-1 за ${T.pro.days} дней (${T.pro.n})</option>
-        ${(T.pro.tours||[]).map(t => `<option value="${esc(t.name)}"${src.t===t?" selected":""}>${esc(t.name)} (${t.n})</option>`).join("")}
-        <option value="all"${tour==="all"?" selected":""}>Все про-турниры за ${T.pro.days} дней (${T.pro.an})</option>
-      </select>` : ""}
-      <div class="chips" id="mp"><span class="chip${!st.mpos?" on":""}" data-p="0">Все</span>${[1,2,3,4,5].map(p=>`<span class="chip${st.mpos===p?" on":""}" data-p="${p}">${p} · ${POSN[p]}</span>`).join("")}</div>
+      ${tourSelect(src)}
+      ${posChips()}
     </div>
     <div class="bar"><label class="search"><input id="mq" placeholder="Найти героя в таблице" value="${esc(st.mq)}" autocomplete="off"></label></div>
     <div class="card tw" style="padding:6px 8px">
@@ -587,7 +751,7 @@ function metaPage(){
     ${rank===8?`<p class="note">Титан: OpenDota не отдаёт общую статистику по этому рангу, поэтому она собирается из рейтинговых матчей игроков с рангом Титан (про и полупро) и накапливается с каждым обновлением.</p>`:""}
     ${src?`<p class="note">Про-сцена — ${esc(src.label)}: ${src.n} матчей${src.t ? ` (${new Date(src.t.from*1000).toLocaleDateString("ru-RU",{day:"numeric",month:"long"})} – ${new Date(src.t.to*1000).toLocaleDateString("ru-RU",{day:"numeric",month:"long"})})` : ""}. ${st.mpos ? `Позиция ${st.mpos} — где герой реально стоял в матче (по линии и золоту): «Берут» — в скольких процентах матчей его пикнули именно на эту позицию.` : "«Берут» — в каком проценте матчей героя пикнули, «Банят» — забанили."} Новые Tier 1 турниры появляются в списке сами.</p>`:rank===PRO?`<p class="note">Про-сцена — турнирные матчи профессиональных команд (OpenDota).</p>`:""}
     <p class="note">Винрейт — по всем играм героя в выбранном ранге за последнее время (OpenDota), он не делится по позициям. Позиции — где героя обычно играют. «Берут» — в каком проценте матчей герой есть хотя бы в одной команде.</p>`;
-  bindRank("rk", metaPage);
+  bindRank("rk", metaPage); bindViews();
   const ts = $("#tour"); if (ts) ts.onchange = () => { tour = ts.value; store.set("tour", tour); metaPage(); };
   $("#mp").onclick = e => { const c = e.target.closest(".chip"); if (!c) return; st.mpos = +c.dataset.p; metaPage(); };
   document.querySelectorAll(".t th[data-s]").forEach(th => th.onclick = () => { st.msort = th.dataset.s === st.msort ? "score" : th.dataset.s; metaPage(); });
@@ -609,7 +773,7 @@ function counterPage(){
   }
   $("#app").innerHTML = `
     <h1>Кого взять против врагов</h1>
-    <p class="sub">Выбери до пяти вражеских героев — покажу, кто из героев статистически сильнее всего против этой пачки.</p>
+    <p class="sub">Выбери до пяти вражеских героев — покажу, кого взять и какие предметы купить против этой пачки.</p>
     <div class="picked">${en.map(k=>`<div class="pk" data-k="${k}" title="Убрать"><img src="${himg(k)}" alt="" onerror="${imgErr}">${esc(H[k].n)} ✕</div>`).join("")}${en.length<5?`<div class="slot">${en.length?"+ ещё враг":"Выбери врагов ниже"}</div>`:""}</div>
     <div class="cols">
       <div class="card">
@@ -625,7 +789,8 @@ function counterPage(){
             <span class="v ${r.sum>0?"up":"down"}">${r.sum>0?"+":""}${r.sum.toFixed(1)}</span></a>`).join("")}</div>
           <p class="note">Маленькие цифры — преимущество против каждого врага по порядку, справа — сумма. Это подсказка, а не приговор: смотри ещё, чего не хватает твоей команде.</p>`}
       </div>
-    </div>`;
+    </div>
+    ${en.length && buyVs(en).length ? `<h2>Что купить против этих врагов</h2><div class="card thr" style="gap:0 24px">${buyVs(en).slice(0,9).map(x => buyRow([x.k, x.who, x.why], heads([...x.by]))).join("")}</div>` : ""}`;
   const drawMini = () => {
     $("#mini").innerHTML = S.heroes.filter(h => matchHero(h, st.cq)).map(h =>
       `<button data-k="${h.k}" class="${en.includes(h.k)?"dis":""}"><img loading="lazy" src="${himg(h.k)}" alt="" onerror="${imgErr}"><span>${esc(h.n)}</span></button>`).join("");

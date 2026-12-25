@@ -20,27 +20,27 @@ UA = {"User-Agent": "dotaguide (github.com/cola129/dota2guide)"}
 # Основные позиции героев (1 — керри, 2 — мид, 3 — оффлейн, 4 — полусаппорт, 5 — саппорт).
 POS = {
  "antimage":[1],"axe":[3],"bane":[5,4],"bloodseeker":[1,3],"crystal_maiden":[5,4],"drow_ranger":[1],
- "earthshaker":[4,3,5],"juggernaut":[1],"mirana":[4,2],"morphling":[1,2],"nevermore":[2,1],"phantom_lancer":[1],
- "puck":[2],"pudge":[4,3,2],"razor":[3,1,2],"sand_king":[3,4],"storm_spirit":[2],"sven":[1],"tiny":[4,2,1],
- "vengefulspirit":[5,4],"windrunner":[2,4,3],"zuus":[2,4],"kunkka":[2,3],"lina":[2,1,4],"lion":[5,4],
- "shadow_shaman":[5,4],"slardar":[3,1],"tidehunter":[3],"witch_doctor":[5],"lich":[5],"riki":[4,1],"enigma":[3,4],
- "tinker":[2,4],"sniper":[2,1],"necrolyte":[3,2],"warlock":[5],"beastmaster":[3],"queenofpain":[2],
- "venomancer":[4,5,3],"faceless_void":[1],"skeleton_king":[1],"death_prophet":[2,3],"phantom_assassin":[1],
+ "earthshaker":[2,4,3],"juggernaut":[1],"mirana":[4,5],"morphling":[1,2],"nevermore":[2,1],"phantom_lancer":[1],
+ "puck":[2],"pudge":[4,3,2],"razor":[3,1,2],"sand_king":[3,2],"storm_spirit":[2],"sven":[1],"tiny":[4,2,1],
+ "vengefulspirit":[5,4,1],"windrunner":[2,4,3],"zuus":[2,4],"kunkka":[2,3],"lina":[2,1,4],"lion":[5,4],
+ "shadow_shaman":[5,4],"slardar":[3,1],"tidehunter":[3],"witch_doctor":[5,4],"lich":[5,4],"riki":[1,2],"enigma":[3,4],
+ "tinker":[2,4],"sniper":[2,1],"necrolyte":[3,2],"warlock":[5],"beastmaster":[3,2],"queenofpain":[2],
+ "venomancer":[4,5,3],"faceless_void":[1],"skeleton_king":[1,3],"death_prophet":[2,3],"phantom_assassin":[1],
  "pugna":[2,4],"templar_assassin":[2,1],"viper":[2,3],"luna":[1],"dragon_knight":[2,3,1],"dazzle":[5,4],
  "rattletrap":[4,5],"leshrac":[2,3],"furion":[4,1,3],"life_stealer":[1],"dark_seer":[3],"clinkz":[4,1,2],
- "omniknight":[5,4],"enchantress":[4,5],"huskar":[2,1],"night_stalker":[3],"broodmother":[3,2],"bounty_hunter":[4],
- "weaver":[4,1],"jakiro":[5,4],"batrider":[3,4,2],"chen":[5],"spectre":[1],"ancient_apparition":[5],
+ "omniknight":[5,3,4],"enchantress":[4,5],"huskar":[2,1],"night_stalker":[3],"broodmother":[3,2],"bounty_hunter":[4],
+ "weaver":[4,1],"jakiro":[5,4],"batrider":[3,4,2],"chen":[5],"spectre":[1],"ancient_apparition":[5,4],
  "doom_bringer":[3],"ursa":[1],"spirit_breaker":[4,3],"gyrocopter":[1,4],"alchemist":[1],"invoker":[2],
  "silencer":[5,4],"obsidian_destroyer":[2,1],"lycan":[1,3],"brewmaster":[3],"shadow_demon":[5,4],"lone_druid":[1],
  "chaos_knight":[1,3],"meepo":[2,1],"treant":[5,4],"ogre_magi":[5,4],"undying":[5,4],"rubick":[4,5],
  "disruptor":[5,4],"nyx_assassin":[4],"naga_siren":[1,5],"keeper_of_the_light":[5,4],"wisp":[5],"visage":[2,3],
  "slark":[1],"medusa":[1,2],"troll_warlord":[1],"centaur":[3],"magnataur":[3,2,4],"shredder":[3,2],
- "bristleback":[3,1],"tusk":[4],"skywrath_mage":[4,5],"abaddon":[3,5,1],"elder_titan":[5,4],"legion_commander":[3],
- "techies":[4,5],"ember_spirit":[2],"earth_spirit":[4],"abyssal_underlord":[3],"terrorblade":[1],"phoenix":[4,5],
+ "bristleback":[3,1],"tusk":[4,5],"skywrath_mage":[4,5],"abaddon":[3,5,4],"elder_titan":[5,4],"legion_commander":[3],
+ "techies":[4,5],"ember_spirit":[2],"earth_spirit":[4,2],"abyssal_underlord":[3],"terrorblade":[1],"phoenix":[4,5],
  "oracle":[5],"winter_wyvern":[5,4],"arc_warden":[2,1],"monkey_king":[1,2,4],"dark_willow":[4,5],
- "pangolier":[2,3,4],"grimstroke":[5,4],"hoodwink":[4],"void_spirit":[2],"snapfire":[4,5],"mars":[3],
+ "pangolier":[2,3,4],"grimstroke":[5,4],"hoodwink":[4,5],"void_spirit":[2,1],"snapfire":[4,5],"mars":[3],
  "ringmaster":[5,4],"dawnbreaker":[3,5],"marci":[4,1],"primal_beast":[3,2],"muerta":[1,2],"kez":[1,2],
- "bex":[4,5],"largo":[5,4],
+ "bex":[4,5],"largo":[3,5,4],
 }
 ROLE_RU = {"Carry":"Керри","Support":"Поддержка","Nuker":"Урон","Disabler":"Контроль","Jungler":"Лесник",
  "Durable":"Живучий","Escape":"Побег","Pusher":"Пуш","Initiator":"Инициатор"}
@@ -49,6 +49,16 @@ ATTR = {"str":"str","agi":"agi","int":"int","all":"all"}
 SKIP_LATE = {"tpscroll","ward_observer","ward_sentry","ward_dispenser","smoke_of_deceit","dust","tango","flask",
  "clarity","enchanted_mango","faerie_fire","blood_grenade","famango","great_famango","greater_famango","cheese",
  "aegis","refresher_shard","bottle"}
+
+
+# Детали, которые нормально покупать и сами по себе (остальные детали в сборках не показываем)
+KEEP_PARTS = {"blink","boots","ghost","magic_stick","quelling_blade","infused_raindrop","gem","aghanims_shard"}
+
+
+def part_keys(items):
+    """Чистые детали: сами ни из чего не собираются, но входят в другой предмет (Ogre Axe, Staff of Wizardry…)."""
+    used = {c for it in items.values() for c in it.get("p") or []}
+    return {it["k"] for it in items.values() if it["k"] in used and not it.get("p")} - KEEP_PARTS
 
 
 def get(url, tries=4, binary=False):
@@ -126,7 +136,8 @@ def letter_patch(base):
             return max(names, key=lambda n: (len(n), n))
     except Exception as e:
         print("  буквенный патч не узнал:", e)
-    return base
+    old = load(os.path.join(DOCS, "static.json"), {}).get("patch") or ""
+    return old if old.rstrip("abcdefghijklmnopqrstuvwxyz") == base else base
 
 
 def build_static():
@@ -225,6 +236,8 @@ def build_static():
         if not it.get("id") or k.startswith("recipe_"):
             continue
         out_i[str(it["id"])] = {"k": k, "n": it.get("dname") or k, "c": it.get("cost") or 0}
+        parts = [c for c in it.get("components") or [] if c]
+        if parts: out_i[str(it["id"])]["p"] = parts
     data = {"patch": patch, "heroes": out_h, "items": out_i}
     os.makedirs(DOCS, exist_ok=True)
     with open(os.path.join(DOCS, "static.json"), "w", encoding="utf-8") as f:
@@ -387,6 +400,25 @@ def add_skill_build(sk, m, ids, allowed):
     return got
 
 
+def add_final_items(sk, m, items, parts):
+    """Что лежит в инвентаре в конце игры — отдельно у коров («c») и саппортов («s»)."""
+    pls = m.get("players") or []
+    pos = {**team_positions(pls, True), **team_positions(pls, False)}
+    for p in pls:
+        hid = p.get("hero_id")
+        if hid not in pos or (p.get("leaver_status") or 0) != 0: continue
+        have = set()
+        for i in range(6):
+            it = items.get(str(p.get(f"item_{i}") or 0))
+            if it and it["k"] not in SKIP_LATE and it["k"] not in parts and it["c"] >= 500: have.add(it["k"])
+        if p.get("aghanims_scepter"): have.add("ultimate_scepter")
+        if p.get("aghanims_shard"): have.add("aghanims_shard")
+        if not have: continue
+        d = sk.setdefault("it", {}).setdefault(f"{hid}:{'c' if pos[hid] <= 3 else 's'}", {"n": 0, "i": {}})
+        d["n"] += 1
+        for k in have: d["i"][k] = d["i"].get(k, 0) + 1
+
+
 def ability_maps(static):
     ids = {}
     for k, v in get_json(CONST + "ability_ids.json").items():   # бывают ключи вида "3060,1617"
@@ -488,6 +520,7 @@ def collect_pro(st, static, maps):
         pr["m"][str(mid)] = [picks, bans, lg[0], lg[1], lg[2], {str(k): v for k, v in pos.items()}]
         if mid not in seen:
             builds += add_skill_build(sk, m, ids, allowed); seen.add(mid)
+            add_final_items(sk, m, static["items"], part_keys(static["items"]))
         time.sleep(1.1)
     sk["seen"] = sorted(seen)[-3000:]
     ok = sum(1 for v in pr["m"].values() if v and v[0])
@@ -552,6 +585,10 @@ def collect_skills(st, static, pub_cand=(), maps=None):
             for k in list(lv):
                 lv[k] = round(lv[k] * DECAY, 2)
                 if lv[k] < 0.05: del lv[k]
+    for d in sk.get("it", {}).values():
+        d["n"] = round(d["n"] * DECAY, 2)
+        d["i"] = {k: round(v * DECAY, 2) for k, v in d["i"].items() if v * DECAY >= 0.05}
+    parts = part_keys(static["items"])
     ids, allowed = maps
     seen = set(sk["seen"])
     pro = []        # про-матчи теперь обрабатывает collect_pro
@@ -607,6 +644,7 @@ def collect_skills(st, static, pub_cand=(), maps=None):
         if (m.get("duration") or 0) < 900:
             time.sleep(1.1); continue
         got += add_skill_build(sk, m, ids, allowed)
+        add_final_items(sk, m, static["items"], parts)
         time.sleep(1.1)
     sk["q"] = (pro_q + tit_q)[:300]
     sk["seen"] = sorted(seen)[-3000:]
@@ -637,6 +675,28 @@ def skills_out(st, static):
                 seq.append(None)
         out[hid] = {"n": round(hd["n"]), "seq": seq, "tal": {k: round(v, 1) for k, v in tal.items()}}
     return out
+
+
+def final_out(st, static):
+    """{hero: {c|s: [игр, [[id предмета, % игр], …]]}}"""
+    kid = {it["k"]: int(i) for i, it in static["items"].items()}
+    out = {}
+    for key, d in st.get("sk", {}).get("it", {}).items():
+        if d["n"] < 8: continue
+        hid, side = key.split(":")
+        top = sorted(((k, v) for k, v in d["i"].items() if k in kid), key=lambda x: -x[1])[:10]
+        out.setdefault(hid, {})[side] = [round(d["n"]), [[kid[k], round(v / d["n"] * 100)] for k, v in top if v / d["n"] >= .08]]
+    return out
+
+
+def fetch_timings(hid, kid):
+    """Винрейт по времени покупки: {id предмета: [[минута, игр, винрейт], …]} — сценарии OpenDota."""
+    out = {}
+    for r in get_json(OD + f"scenarios/itemTimings?hero_id={hid}"):
+        i = kid.get(r.get("item")); g = int(r.get("games") or 0)
+        if not i or g < 40: continue
+        out.setdefault(str(i), []).append([round(int(r["time"]) / 60, 1), g, round(int(r.get("wins") or 0) / g * 100, 1)])
+    return {i: sorted(v) for i, v in out.items() if len(v) >= 2}
 
 
 def build_stats(static):
@@ -740,20 +800,25 @@ def build_stats(static):
     # 3) Популярные предметы — по кругу, часть героев за запуск
     ids = [h["id"] for h in static["heroes"]]
     items_map = static["items"]
+    parts = part_keys(items_map)
+    kid = {it["k"]: int(i) for i, it in items_map.items()}
+    full = st.get("items_v") != 2          # поменялся формат — один раз обновляем всех героев сразу
+    cnt_h = len(ids) if full else ITEM_HEROES
+    fails = 0
     cur = st.get("item_cursor", 0) % len(ids)
-    for i in range(ITEM_HEROES):
+    for i in range(cnt_h):
         hid = ids[(cur + i) % len(ids)]
         try:
             ip = get_json(OD + f"heroes/{hid}/itemPopularity"); calls += 1
         except Exception as e:
-            print("itemPopularity", hid, e); continue
+            print("itemPopularity", hid, e); fails += 1; continue
         rec = {}
         for stage, key in (("start_game_items", "s"), ("early_game_items", "e"), ("mid_game_items", "m"), ("late_game_items", "l")):
             d = ip.get(stage) or {}
             lst = []
             for iid, cnt in sorted(d.items(), key=lambda x: -x[1]):
                 it = items_map.get(str(iid))
-                if not it: continue
+                if not it or it["k"] in parts and key != "s": continue
                 if key in ("m", "l") and (it["k"] in SKIP_LATE or it["c"] < 500): continue
                 if key == "e" and it["k"] in SKIP_LATE: continue
                 lst.append([int(iid), cnt])
@@ -761,7 +826,14 @@ def build_stats(static):
             rec[key] = lst
         st["items"][str(hid)] = rec
         time.sleep(1.1)
-    st["item_cursor"] = (cur + ITEM_HEROES) % len(ids)
+        try:
+            st.setdefault("tim", {})[str(hid)] = fetch_timings(hid, kid); calls += 1
+        except Exception as e:
+            print("itemTimings", hid, e)
+        time.sleep(1.1)
+    st["item_cursor"] = (cur + cnt_h) % len(ids)
+    if fails < 10: st["items_v"] = 2
+    print(f"items: героев обновлено {cnt_h - fails}, с таймингами {sum(1 for v in st.get('tim', {}).values() if v)}")
 
     with open(st_path, "w", encoding="utf-8") as f:
         json.dump(st, f, separators=(",", ":"))
@@ -782,7 +854,7 @@ def build_stats(static):
         adv.setdefault(y, {})[x] = [round(-dx, 2), int(g)]
     out = {"at": int(time.time()), "matches": int(st["n"]), "heroes": brackets,
            "pub": {k: [int(g), round(w / g * 100, 2) if g else 0] for k, (g, w) in st["h"].items()},
-           "adv": adv, "items": st["items"], "sk": skills_out(st, static),
+           "adv": adv, "items": st["items"], "fin": final_out(st, static), "tim": st.get("tim", {}), "sk": skills_out(st, static),
            "pro": {"n": pn, "an": an, "days": PRO_DAYS,
                    "lg": sorted(plg.items(), key=lambda x: -x[1])[:6],
                    "alg": sorted(alg.items(), key=lambda x: -x[1])[:10],
